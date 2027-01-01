@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
-    LEVELS, TILE_SIZE, elevationTile, heightScale, nearestStation, reliefPixels,
+    LEVELS, TILE_SIZE, elevationTile, heightScale, nearestStation, reliefPixels, reliefTile,
 } from '../js/landscape-field.js';
 
 const station = (name, longitude, latitude, trainsPerDay) => ({ name, longitude, latitude, trainsPerDay });
@@ -41,6 +41,54 @@ test('the relief takes the valley colour on flat land and the summit colour on t
 
     assert.equal(pixels[0], 0);
     assert.equal(pixels[4 * centre], 240);
+});
+
+// A hill in the middle of the world, flat towards the edges, its samples `size` to a side; pixel p of the zoom-0 tile lies on sample p * size / 256
+const hill = size => ({
+    left: 0.5 / TILE_SIZE, top: 0.5 / TILE_SIZE, cell: 1 / size, width: size, height: size, cellKm: 1000,
+    unit: 1 / 4095, heights: Uint16Array.from({ length: size * size }, (_, i) => {
+        const away = Math.hypot(i % size / size - 0.5, Math.floor(i / size) / size - 0.5);
+        return Math.round(4095 * Math.exp(-((away / 0.12) ** 2)));
+    }),
+});
+const COLOURS = LEVELS.map((_, index) => [index * 40, 200 - index * 20, 100]);
+const HILL_HEIGHTS = heightScale([station('Hub', 0, 0, 1000)]);
+
+test('a relief tile with a pixel per cell has the colours, light and contours of the whole picture', () => {
+    const field = hill(TILE_SIZE);
+    assert.deepEqual(reliefTile(field, COLOURS, HILL_HEIGHTS, 0, 0, 0),
+        reliefPixels(field, COLOURS, HILL_HEIGHTS, 0, TILE_SIZE));
+});
+
+// The largest step of any channel between two pixels side by side, from column `from` of `left` to the next one
+const largestStep = (left, from, right, to) => Array.from({ length: TILE_SIZE }, (_, row) =>
+    Math.max(...[0, 1, 2].map(c =>
+        Math.abs(left[4 * (row * TILE_SIZE + from) + c] - right[4 * (row * TILE_SIZE + to) + c]))))
+    .reduce((most, step) => Math.max(most, step), 0);
+
+test('a relief tile blends between the cells, and neighbouring tiles meet without a seam', () => {
+    // 64 pixels to a cell
+    const field = hill(32);
+    const colours = LEVELS.map(() => [200, 200, 200]);
+    const flatLevels = () => 2;
+    const left = reliefTile(field, colours, flatLevels, 3, 2, 3);
+    const right = reliefTile(field, colours, flatLevels, 3, 3, 3);
+    const within = Math.max(...Array.from({ length: TILE_SIZE - 1 }, (_, x) => largestStep(left, x, left, x + 1)));
+
+    assert.ok(within <= 2, `a step of ${within} within the tile`);
+    assert.ok(largestStep(left, TILE_SIZE - 1, right, 0) <= within);
+});
+
+test('a contour stays a thin line however near the map is', () => {
+    // Rising evenly eastwards, one contour, 64 pixels to a cell
+    const size = 16;
+    const field = { left: 0, top: 0, cell: 1 / size, width: size, height: size, cellKm: 1e6, unit: 1 / 4095,
+        heights: Uint16Array.from({ length: size * size }, (_, i) => (i % size) * 200) };
+    const levels = trains => trains === 0 ? 0 : trains === LEVELS[1] ? 1000 / 4095 : 2;
+    const tile = reliefTile(field, LEVELS.map(() => [200, 200, 200]), levels, 2, 1, 1);
+    const inked = Array.from({ length: TILE_SIZE }, (_, x) => tile[4 * x]).filter(red => red < 199);
+
+    assert.ok(inked.length >= 1 && inked.length <= 3, `${inked.length} pixels inked`);
 });
 
 test('finds the station nearest to a place, within a limit', () => {

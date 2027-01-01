@@ -7,6 +7,9 @@ const LIGHT_STRENGTH = 14;
 const MIN_LIGHT = 0.55;
 const MAX_LIGHT = 1.3;
 const CONTOUR_INK = 0.35;
+// A contour reaches a grid cell to each side of its level, and in a tile no further than this many pixels, or it would
+// widen into a band as the map zooms in
+const CONTOUR_PX = 1.5;
 // Terrarium encoding: metres + 32768 in the red and green byte, fractions in the blue one
 const TERRARIUM_OFFSET = 32768;
 const PEAK_METRES = 20000;
@@ -37,35 +40,70 @@ function heightAt({ width, height, heights, unit }, x, y) {
 }
 
 /**
- * The field seen from above as RGBA pixels, one per cell: colours ([r, g, b] per LEVELS entry) blended by height, light
- * from the north-west, and a contour at each level. `rows` rows from `fromRow` on, so a large one can be painted in
- * parts.
+ * Colours one pixel of the relief: colours ([r, g, b] per LEVELS entry) blended by height, light from the north-west,
+ * and a contour at each level, contourCells to each side of it. `here` is the ground's height, `east` and `south` its
+ * rise per grid cell.
  */
-export function reliefPixels(field, colours, heightOf, fromRow, rows) {
-    const { width, height, heights, cellKm, unit } = field;
-    const pixels = new Uint8ClampedArray(4 * width * rows);
+function reliefPainter({ cellKm }, colours, heightOf, contourCells) {
     const levelHeights = LEVELS.map(heightOf);
     const last = LEVELS.length - 1;
+    return (pixels, pixel, here, east, south) => {
+        let level = last;
+        while (level > 0 && here < levelHeights[level]) level--;
+        const upper = Math.min(level + 1, last);
+        const share = upper === level ? 0
+            : (here - levelHeights[level]) / (levelHeights[upper] - levelHeights[level]);
+        // Cells to the nearest contour, by the slope, so the line is equally thin on steep and gentle ground
+        const toContour = Math.min(level > 0 ? here - levelHeights[level] : 1, Math.abs(levelHeights[upper] - here));
+        const ink = CONTOUR_INK
+            * Math.max(0, 1 - toContour / (Math.sqrt(east * east + south * south) * contourCells + 1e-5));
+        const slopeToLight = 2 * (east + south) / cellKm;
+        const light = Math.max(MIN_LIGHT, Math.min(MAX_LIGHT, 1 + slopeToLight * LIGHT_STRENGTH)) * (1 - ink);
+        for (let c = 0; c < 3; c++) {
+            pixels[pixel + c] = (colours[level][c] * (1 - share) + colours[upper][c] * share) * light;
+        }
+        pixels[pixel + 3] = 255;
+    };
+}
+
+/** The field seen from above as RGBA pixels, one per cell. `rows` rows from `fromRow` on, to paint it in parts. */
+export function reliefPixels(field, colours, heightOf, fromRow, rows) {
+    const { width, height, heights, unit } = field;
+    const pixels = new Uint8ClampedArray(4 * width * rows);
+    const paint = reliefPainter(field, colours, heightOf, 1);
     for (let y = fromRow, i = fromRow * width, pixel = 0; y < fromRow + rows; y++) {
         for (let x = 0; x < width; x++, i++, pixel += 4) {
-            const here = heights[i] * unit;
             const east = (heights[x < width - 1 ? i + 1 : i] - heights[x > 0 ? i - 1 : i]) * unit / 2;
             const south = (heights[y < height - 1 ? i + width : i] - heights[y > 0 ? i - width : i]) * unit / 2;
-            let level = last;
-            while (level > 0 && here < levelHeights[level]) level--;
-            const upper = Math.min(level + 1, last);
-            const share = upper === level ? 0
-                : (here - levelHeights[level]) / (levelHeights[upper] - levelHeights[level]);
-            // Cells to the nearest contour, by the slope, so the line is equally thin on steep and gentle ground
-            const toContour = Math.min(level > 0 ? here - levelHeights[level] : 1,
-                Math.abs(levelHeights[upper] - here));
-            const ink = CONTOUR_INK * Math.max(0, 1 - toContour / (Math.sqrt(east * east + south * south) + 1e-5));
-            const slopeToLight = 2 * (east + south) / cellKm;
-            const light = Math.max(MIN_LIGHT, Math.min(MAX_LIGHT, 1 + slopeToLight * LIGHT_STRENGTH)) * (1 - ink);
-            for (let c = 0; c < 3; c++) {
-                pixels[pixel + c] = (colours[level][c] * (1 - share) + colours[upper][c] * share) * light;
-            }
-            pixels[pixel + 3] = 255;
+            paint(pixels, pixel, heights[i] * unit, east, south);
+        }
+    }
+    return pixels;
+}
+
+/**
+ * One map tile of the relief as RGBA: as reliefPixels, but the height of every pixel is blended between the cells, so
+ * no cell shows however near the map is. A pixel depends on its place alone, so neighbouring tiles meet.
+ */
+export function reliefTile(field, colours, heightOf, z, x, y) {
+    const cellsPerPixel = 1 / (2 ** z * TILE_SIZE * field.cell);
+    const paint = reliefPainter(field, colours, heightOf, Math.min(1, CONTOUR_PX * cellsPerPixel));
+    return tilePixels(field, z, x, y, (pixels, pixel, gridX, gridY) => {
+        const east = (heightAt(field, gridX + 1, gridY) - heightAt(field, gridX - 1, gridY)) / 2;
+        const south = (heightAt(field, gridX, gridY + 1) - heightAt(field, gridX, gridY - 1)) / 2;
+        paint(pixels, pixel, heightAt(field, gridX, gridY), east, south);
+    });
+}
+
+/** The RGBA pixels of a map tile, each written by pixelAt from where its middle lies on the grid. */
+function tilePixels(field, z, x, y, pixelAt) {
+    const pixels = new Uint8ClampedArray(4 * TILE_SIZE * TILE_SIZE);
+    const tiles = 2 ** z;
+    const gridAt = (tile, pixel, start) => ((tile + (pixel + 0.5) / TILE_SIZE) / tiles - start) / field.cell;
+    for (let row = 0, i = 0; row < TILE_SIZE; row++) {
+        const gridY = gridAt(y, row, field.top);
+        for (let column = 0; column < TILE_SIZE; column++, i += 4) {
+            pixelAt(pixels, i, gridAt(x, column, field.left), gridY);
         }
     }
     return pixels;
@@ -73,20 +111,13 @@ export function reliefPixels(field, colours, heightOf, fromRow, rows) {
 
 /** One map tile of the field as terrarium-encoded elevation, RGBA. */
 export function elevationTile(field, z, x, y) {
-    const pixels = new Uint8ClampedArray(4 * TILE_SIZE * TILE_SIZE);
-    const tiles = 2 ** z;
-    const gridAt = (tile, pixel, start) => ((tile + (pixel + 0.5) / TILE_SIZE) / tiles - start) / field.cell;
-    for (let row = 0, i = 0; row < TILE_SIZE; row++) {
-        const gridY = gridAt(y, row, field.top);
-        for (let column = 0; column < TILE_SIZE; column++, i += 4) {
-            const metres = TERRARIUM_OFFSET + PEAK_METRES * heightAt(field, gridAt(x, column, field.left), gridY);
-            pixels[i] = metres >> 8;
-            pixels[i + 1] = metres & 255;
-            pixels[i + 2] = Math.floor(metres % 1 * 256);
-            pixels[i + 3] = 255;
-        }
-    }
-    return pixels;
+    return tilePixels(field, z, x, y, (pixels, i, gridX, gridY) => {
+        const metres = TERRARIUM_OFFSET + PEAK_METRES * heightAt(field, gridX, gridY);
+        pixels[i] = metres >> 8;
+        pixels[i + 1] = metres & 255;
+        pixels[i + 2] = Math.floor(metres % 1 * 256);
+        pixels[i + 3] = 255;
+    });
 }
 
 /** The station closest to the place ({ longitude, latitude }), or null without one within maxKm. */

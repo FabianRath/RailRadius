@@ -1,8 +1,8 @@
 // The landscape page's relief (#465), off the page's thread: loads a heights file, paints it, again after a change of
-// theme, and answers requests for height tiles from it. A finer file gets a worker of its own, so tiles of the shown
-// one are answered meanwhile.
+// theme, and answers requests for height and relief tiles from it. A finer file gets a worker of its own, so tiles of
+// the shown one are answered meanwhile.
 import { fetchLandscapeHeights } from './api.js';
-import { TILE_SIZE, elevationTile, heightScale, reliefPixels } from './landscape-field.js';
+import { TILE_SIZE, elevationTile, heightScale, reliefPixels, reliefTile } from './landscape-field.js';
 import { decodeHeights } from './landscape-page-rules.js';
 
 // Painted in bands, so the only picture of all 15 million cells is the canvas's own
@@ -28,8 +28,8 @@ async function load(path) {
 function paint() {
     if (!field) return;
     const { heights, ...grid } = field;
-    const { width, height, busiest } = grid;
-    const heightOf = heightScale([{ trainsPerDay: busiest }]);
+    const { width, height } = grid;
+    const heightOf = fieldHeights();
     const canvas = new OffscreenCanvas(width, height);
     const context = canvas.getContext('2d');
     for (let row = 0; row < height; row += BAND_ROWS) {
@@ -40,7 +40,14 @@ function paint() {
     self.postMessage({ grid, relief }, [relief]);
 }
 
-async function sendTile({ tile, z, x, y }) {
-    const heights = await createImageBitmap(new ImageData(elevationTile(field, z, x, y), TILE_SIZE, TILE_SIZE));
-    self.postMessage({ tile, heights }, [heights]);
+/** The heights of the field's grid run up to its busiest station's. */
+function fieldHeights() {
+    return heightScale([{ trainsPerDay: field.busiest }]);
+}
+
+/** Answers with the tile's elevation as `heights`, or with its painted relief as `image` if `relief` was asked for. */
+async function sendTile({ tile, z, x, y, relief }) {
+    const pixels = relief ? reliefTile(field, colours, fieldHeights(), z, x, y) : elevationTile(field, z, x, y);
+    const bitmap = await createImageBitmap(new ImageData(pixels, TILE_SIZE, TILE_SIZE));
+    self.postMessage({ tile, [relief ? 'image' : 'heights']: bitmap }, [bitmap]);
 }
