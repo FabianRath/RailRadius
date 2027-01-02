@@ -248,6 +248,10 @@ Kyiv = 50.4404 30.4890
 Lviv = 49.8397 23.9922
 Tokyo = 35.6812 139.7671
 Shin-Osaka = 34.7336 135.5000
+Yodoyabashi = 34.6925 135.5013
+Kyoto Sanjo = 35.0090 135.7723
+Kochi = 33.5672 133.5437
+Nahari = 33.4251 134.0181
 Hakata = 33.5898 130.4207
 Shin-Hakodate-Hokuto = 41.9047 140.6484
 Gotanda = 35.6262 139.7236
@@ -552,6 +556,8 @@ Kyiv - Lviv: at most 8:30, at least 6 a day | uz.gov.ua
 
 # Outside Europe
 Tokyo - Shin-Osaka: at most 2:40, at least 80 a day | Tokaido Shinkansen, global.jr-central.co.jp
+Yodoyabashi - Kyoto Sanjo: at most 1:10, at least 40 a day | Keihan Main Line, keihan.co.jp, timetable of 24 August 2026
+Kochi - Nahari: at most 2:15 | through trains of the Gomen-Nahari Line, tosakuro.com
 Tokyo - Hakata: at most 5:20, at least 20 a day | Tokaido-Sanyo Shinkansen, global.jr-central.co.jp
 Tokyo - Shin-Hakodate-Hokuto: at most 4:40, at least 8 a day | Hayabusa, jreast.co.jp
 Gotanda - Shinagawa: at most 0:09, at least 160 a day | Yamanote past Osaki, where the feed ends each lap, timetables.jreast.co.jp

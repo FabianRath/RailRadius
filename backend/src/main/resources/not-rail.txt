@@ -282,7 +282,6 @@ spain;edge;05778|05803
 # exceptions in scripts/not-rail-stops/feeds.mjs and run it again rather than editing the rules here.
 ## Japan: stations of metros, trams, monorails and people movers
 # On OSM subway, tram, monorail, light rail or funicular routes only, or marked as a metro's by the feed's name
-japan;stop;2871
 japan;stop;5177
 japan;stop;5178
 japan;stop;5179
@@ -404,7 +403,6 @@ japan;stop;5494
 japan;stop;5496
 japan;stop;5497
 japan;stop;5781
-japan;stop;5828
 japan;stop;5939
 japan;stop;5940
 japan;stop;5941
@@ -638,7 +636,6 @@ japan;stop;7975
 japan;stop;7976
 japan;stop;7977
 japan;stop;7978
-japan;stop;7988
 japan;stop;8101
 japan;stop;8140
 japan;stop;8141
@@ -980,7 +977,6 @@ japan;stop;9776
 japan;stop;9778
 japan;stop;9779
 japan;stop;9780
-japan;stop;9781
 japan;stop;9782
 japan;stop;9783
 japan;stop;9785
@@ -1002,7 +998,6 @@ japan;stop;9801
 japan;stop;9803
 japan;stop;9804
 japan;stop;9805
-japan;stop;9806
 japan;stop;9807
 japan;stop;9808
 japan;stop;9809
@@ -1115,8 +1110,6 @@ japan;stop;9947
 japan;stop;9948
 japan;stop;9949
 japan;stop;9950
-japan;stop;9967
-japan;stop;10118
 japan;stop;10182
 japan;stop;10183
 japan;stop;10184
@@ -1704,6 +1697,8 @@ japan;stop;11315
 japan;stop;11352
 ## Japan: metro hops between two rail stations
 # Consecutive on an OSM metro route, on no train route together, or picked by hand
+# 錦糸町 – 押上
+japan;edge;1621|5828
 # 恵比寿 – 中目黒
 japan;edge;2013|5432
 # 九条(大阪府) – 弁天町
@@ -1720,6 +1715,8 @@ japan;edge;10086|9784
 japan;edge;10018|2783
 # 谷上 – 新神戸
 japan;edge;10209|2816
+# 浅草 – 押上
+japan;edge;5561|5828
 # 関内 – 上大岡
 japan;edge;2029|6050
 # 新横浜 – 横浜
