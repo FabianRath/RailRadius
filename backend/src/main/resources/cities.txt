@@ -105,7 +105,7 @@ station;germany:de:11000:900058101;Berlin Südkreuz
 station;germany:de:11000:900007102;Berlin Gesundbrunnen
 station;germany:de:11000:900120005;Berlin Ostbahnhof
 station;germany:de:11000:900120003;Berlin Ostkreuz
-station;germany:de:11000:900160004;Berlin Lichtenberg
+station;germany:de:11000:900160004:1;Berlin Lichtenberg
 station;germany:de:11000:900029101;Berlin Spandau
 station;germany:de:11000:900023201;Berlin Zoologischer Garten
 
@@ -642,7 +642,7 @@ station;japan:10276;Onoenomatsu
 
 city;kanazawa;Kanazawa
 station;japan:2663;Kanazawa
-station;japan:9103;Shinnishikanazawa
+station;japan:11313;Nishi-Kanazawa
 station;japan:9095;Mitsuya
 
 city;karlsruhe;Karlsruhe
