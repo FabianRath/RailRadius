@@ -427,6 +427,36 @@ class ReachabilityServiceTest {
         assertThat(find(reached, "eta:H8")).isEmpty();
     }
 
+    // #400: HT5 as the train of HT2 (FEW) on 4 other days, on which it leaves 40 min later and ends elsewhere
+    @Test
+    void aRegularTrainIsKeptOnTheFewDaysItsTimesAreAltered(@TempDir Path dir) throws Exception {
+        TransitGraph graph = GtfsTestFixtures.loadEdited(dir, "eta", file -> file
+                .replace("HR,RARE,HT5,499", "HR,SPLITA,HT5,479"));
+
+        assertThat(find(query(graph, "eta:H1", 0, 0, 180), "eta:H4")).isPresent();
+    }
+
+    // HT5 on 4 days on which the daily HT1 of its number runs too: no altered train, but one more
+    @Test
+    void aRareTrainBesideTheRegularOneOfItsNumberIsDropped(@TempDir Path dir) throws Exception {
+        TransitGraph graph = GtfsTestFixtures.loadEdited(dir, "eta", file -> file
+                .replace("HR,RARE,HT5,499", "HR,SPLITA,HT5,469"));
+
+        assertThat(find(query(graph, "eta:H1", 0, 0, 180), "eta:H4")).isEmpty();
+    }
+
+    // HT6 and HT7 are one train of 8 days, here on two routes as Switzerland publishes it; without HT10, HT9 is rare
+    @Test
+    void theDaysOfATrainAreCountedOverItsRoutes(@TempDir Path dir) throws Exception {
+        TransitGraph graph = GtfsTestFixtures.loadEdited(dir, "eta", file -> file
+                .replace("HR,ER,NJ,Eta Night,2", "HR,ER,NJ,Eta Night,2\nHR2,ER,NJ,Eta Night,2")
+                .replace("HR,SPLITB,HT7", "HR2,SPLITB,HT7").replace("HR,SPLITB,HT10,\n", ""));
+        ReachableStation split = find(query(graph, "eta:H1", 0, 0, 180), "eta:H5").orElseThrow();
+
+        assertThat(split.getLegs()).extracting(JourneyLeg::getTrainNumber).containsExactly("481");
+        assertThat(split.getRunningDays().getDayCount()).isEqualTo(8);
+    }
+
     // ZT1 (weekdays, 52 days) is 20 min slower than ZT7 (weekends, 24 days)
     @Test
     void slowerTrainIsShownWhenItRunsOnTwiceAsManyDays() throws Exception {
