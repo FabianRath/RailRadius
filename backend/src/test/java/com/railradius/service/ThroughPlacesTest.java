@@ -110,6 +110,17 @@ class ThroughPlacesTest {
     }
 
     @Test
+    void aLineMayHaveItsOwnWait() {
+        assertThat(tripIds()).contains("testplaces:34+testplaces:35", "testplaces:36", "testplaces:37");
+    }
+
+    // As the Glacier Express, which changes railways at Disentis
+    @Test
+    void aListedTrainGoesOnWhoeverRunsIt() {
+        assertThat(tripIds()).contains("testplaces:38+testplaces:39");
+    }
+
+    @Test
     void aLineJoinsNothingWithAnotherLineOrOperatorOrBackTheWayItCame() {
         assertThat(tripIds()).contains("testplaces:25", "testplaces:26", "testplaces:27", "testplaces:28",
                 "testplaces:29", "testplaces:30");
