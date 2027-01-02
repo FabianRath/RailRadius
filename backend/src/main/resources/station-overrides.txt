@@ -190,6 +190,50 @@ germany;de:02000:80953;merge;germany:de:02000:8002553
 switzerland;8515296;merge;switzerland:8501609
 italy-trenord;S00023;merge;italy:IT::StopPlace:otherTRENITALIA:830000248
 
+## A line whose terminus lies beside the station, under another name
+# No train calls at both, so without these lines nobody could search to or from the whole line (#398). Each pair is one
+# place on foot: the minutes are SBB's own where it publishes them (transfers.txt), else the walk by OSM's router.
+# Where it takes over 4 minutes, change-times.txt gives the station more than 5.
+# Gornergrat Bahn (5 min), Rigi Bahnen (5), Pilatus Bahn (7), Brienz Rothorn Bahn (3 to 5), Centovalli line (4)
+switzerland;8501690;merge;switzerland:8501689
+switzerland;8505063;merge;switzerland:8505004
+switzerland;8508458;merge;switzerland:8508317
+switzerland;8508350;merge;switzerland:8508305
+switzerland;8505470;merge;switzerland:8505400
+# Roma Nord's line from Viterbo (7 min) and the one to Ostia, which starts beside Roma Ostiense (7)
+italy-cotral;RN_VITERBO;merge;italy:IT::StopPlace:otherTRENITALIA:830008304
+italy-cotral;RL_PORTASPAOLO;merge;italy:IT::StopPlace:otherTRENITALIA:830008406
+# The narrow-gauge line from Cartagena to Los Nietos (5 min) and the Vouga line (8)
+spain-cercanias;05951;merge;spain:61307
+portugal;94_44016;merge;portugal:94_39008
+# The line to Třemošnice (3 min), the narrow gauge of Jindřichův Hradec (3) and that of Balatonfenyves (5)
+czechia;czptt:stop:CZ:58000;merge;czechia:czptt:stop:CZ:54044
+czechia;czptt:stop:CZ:00701;merge;czechia:czptt:stop:CZ:74362
+hungary;988;merge;hungary:3613
+# The museum line to Simpelveld (5 min)
+netherlands;NL:S:66270001;merge;netherlands:stoparea:18120
+# Chicago's Ogilvie Transportation Center, two blocks north of Union Station (6 min): Metra's three Union Pacific lines
+metra;OTC;merge;amtrak:CHI
+# Japan: stations of two companies next to each other, 1 to 5 min. The JR or larger one stays, but at Kusanagi, where
+# the feed's JR name has no Latin letters
+japan;10900;merge;japan:3709
+japan;10527;merge;japan:3625
+japan;10033;merge;japan:2781
+japan;10339;merge;japan:3285
+japan;9103;merge;japan:11313
+japan;8855;merge;japan:2226
+japan;2206;merge;japan:8574
+japan;8504;merge;japan:849
+japan;9157;merge;japan:2498
+japan;8518;merge;japan:910
+japan;9089;merge;japan:2663
+japan;10381;merge;japan:3452
+japan;11044;merge;japan:9708
+japan;9680;merge;japan:2985
+japan;11077;merge;japan:4081
+japan;5001;merge;japan:1474
+japan;10714;merge;japan:4089
+
 ## China: stations of new lines, 3 to 165 km from their place
 # The feed puts them on a neighbour or spreads them evenly between two known stations. The places are those of the
 # station of that Chinese name in OSM; the trains' times fit them (120 to 230 km/h)
