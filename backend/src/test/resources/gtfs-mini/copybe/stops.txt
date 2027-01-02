@@ -1,0 +1,8 @@
+stop_id,stop_name,stop_lat,stop_lon
+BK,Copy Cologne,60.5000,33.2000
+BD,Copy Duren,60.5000,33.5000
+BA,Copy Aachen,60.5000,33.8000
+BL,Copy Liege,60.5000,34.2000
+BB,Copy Brussels,60.5000,34.6000
+BO,Copy Ostend,60.5000,34.8000
+BG,Copy Ghent,60.5000,34.7000

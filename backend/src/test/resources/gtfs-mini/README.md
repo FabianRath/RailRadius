@@ -125,6 +125,12 @@ Tiny feeds. `GtfsTestFixtures` zips each folder to `gtfs_<name>.zip`, where the 
 - **iota** (loaded alone, by the round-trip test of F24): I1 Iota Start, I2 Iota Hub, I3 Iota Loop, I4 Iota End
   - IT1: I1 08:00 → I2 09:00; IT4: I2 11:30 → I4 12:00 (a 150 min wait at I2)
   - IT2: I2 09:30 → I3 10:00; IT3: I3 10:30 → I2 11:00. With waits of at most 60 min, I4 is reached only by riding I2 → I3 → I2
+- **copyde** + **copybe** (only loaded together, by `TrainCopiesTest`; in the made-up DE and BE of `borders.geojson`, lat 60.5; all trains on one line in the order W Copy Wuppertal, K Cologne, D Duren, A Aachen (DE), L Liege, B Brussels, G Ghent, O Ostend (BE), stop IDs with the feed's letter D or B before): one train in two feeds, each at home on its side. Services every day, but BT2 on Saturdays
+  - DT1/BT1 "10": other times everywhere, and BT1 stops at Duren, which DT1 doesn't know; DT10/BT10 "110": the same with the same times up to Aachen, so DT10 only leaves Duren out
+  - DT2/BT2 "20": BT2 starts at Aachen and goes on to Ostend, 3 minutes later at Liege
+  - DT3/BT3 "30": BT3 is a part of DT3; DT4/BT4 "40": an hour apart, so two trains; DT5/BT5 "407" and "40407": the train and its through coaches, 38 minutes apart at Cologne
+  - DT6/BT6 "60": coupled from Aachen to Liege, from Cologne and from Ostend; DT7/BT7 "70": times that don't fit together
+  - DT8 (no number) and DT9 ("999") Liege to Brussels: parts of BT9 "90"; BT8 "80" only makes BE copybe's home
 - **halfminute** (loaded alone, by the clock minutes tests): U1 Half Start, U2 Half First Halt, U3 Half Second Halt, U4 Half Hub, U5 Half End, U6 Half Too Soon. Times on the half minute, as Czechia and Poland publish them
   - UT1 RE5: U1 08:00:00 → U2 08:14:30/08:15:00 → U3 08:29:30/08:30:00 → U4 08:44:30, 44 clock minutes whatever the stops between
   - UT2 RE5: U4 08:50:00 → U5 09:20:30 (a wait of 5:30, 6 by the clock); UT3 RE5: U4 08:49:00 → U6 09:10:00 (4:30, though 5 by the clock, so not caught with a 5 minute minimum)

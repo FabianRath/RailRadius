@@ -25,6 +25,10 @@ final class ThroughTrains {
     static final String PART_SEPARATOR = "+";
     /** Between a train's ID and that of the trip it goes on with a copy of ({@link DailyTrains} counts no copy). */
     static final String COPY_SEPARATOR = ">";
+    /** Between the IDs of two feeds' copies of one train ({@link TrainCopies}). */
+    static final String SAME_TRAIN_SEPARATOR = "=";
+    /** As a regular expression. */
+    static final String ANY_SEPARATOR = "[" + PART_SEPARATOR + COPY_SEPARATOR + SAME_TRAIN_SEPARATOR + "]";
 
     /** A part of a joined train: the trip from stop first to stop end, dayShift days after the first part's. */
     private record Section(Trip trip, int first, int end, int dayShift, boolean isCopy) {}
