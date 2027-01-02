@@ -36,6 +36,12 @@ Milano Centrale = 45.4871 9.2048
 Paris Gare de Lyon = 48.8449 2.3735
 Brig = 46.3189 7.9882
 Zermatt = 46.0246 7.7481
+Gornergrat = 45.9833 7.7822
+Arth-Goldau = 47.0490 8.5494
+Rigi Kulm = 47.0552 8.4852
+Alpnachstad = 46.9550 8.2778
+Brienz = 46.7548 8.0389
+Locarno = 46.1724 8.8014
 Chur = 46.8534 9.5285
 St. Moritz = 46.4978 9.8452
 Tirano = 46.2152 10.1668
@@ -49,6 +55,8 @@ Wien Westbf = 48.1976 16.3371
 Frankfurt (Main) Hbf = 50.1071 8.6638
 Budapest-Keleti = 47.5004 19.0851
 Praha hl.n. = 50.0831 14.4360
+Čáslav = 49.9154 15.3946
+Třemošnice = 49.8722 15.5758
 Bratislava hl.st. = 48.1589 17.1065
 Warszawa Centralna = 52.2289 21.0032
 Venezia S. Lucia = 45.4414 12.3205
@@ -288,6 +296,8 @@ Basel SBB - Milano Centrale: at most 4:40, at least 2 a day | EC, sbb.ch
 Zürich HB - Paris Gare de Lyon: at most 4:20, at least 4 a day | TGV Lyria, tgv-lyria.com
 Genève - Paris Gare de Lyon: at most 3:35, at least 5 a day | TGV Lyria, tgv-lyria.com
 Brig - Zermatt: at most 1:50, at least 14 a day | Matterhorn Gotthard Bahn, mgbahn.ch
+Zermatt - Gornergrat: at most 0:50, at least 16 a day | Gornergrat Bahn, gornergrat.ch
+Arth-Goldau - Rigi Kulm: at most 1:00, at least 5 a day | Rigi Bahnen, rigi.ch
 Chur - St. Moritz: at most 2:15, at least 12 a day | RhB Albula line, rhb.ch
 St. Moritz - Tirano: at most 2:50, at least 6 a day | RhB Bernina line, rhb.ch
 
@@ -436,6 +446,7 @@ Helsinki - Oulu: at most 7:10, at least 7 a day | VR, vr.fi
 Helsinki - Rovaniemi: at most 12:30, at least 2 a day | VR, vr.fi
 
 # Czechia, Slovakia, Hungary, Poland
+Čáslav - Třemošnice: at most 0:45, at least 7 a day | S27, 11 each way on a working day, cd.cz line 236
 Praha hl.n. - Brno hl.n.: at most 2:55, at least 25 a day | cd.cz
 Praha hl.n. - Ostrava hl.n.: at most 3:50, at least 18 a day | cd.cz
 Praha hl.n. - Bratislava hl.st.: at most 4:25, at least 6 a day | cd.cz
@@ -590,6 +601,14 @@ New York Penn: one station
 Graz Hbf: one station
 Ostrava hl.n.: one station | its uhelné nádraží is a part of it, for the trains towards Frýdlant
 Budapest-Nyugati: one station
+
+# A mountain or narrow-gauge line that starts beside the station, under another name in the feed
+Zermatt: one station | the Gornergrat Bahn starts across the square, gornergrat.ch
+Arth-Goldau: one station | the Rigi Bahn starts above the tracks, rigi.ch
+Alpnachstad: one station | the Pilatus Bahn starts across the road, pilatus.ch
+Brienz: one station | the Brienz Rothorn Bahn starts across the square, brienz-rothorn-bahn.ch
+Locarno: one station | the Centovalli line's platforms lie under the square in front, centovalli.ch
+Čáslav: one station | the line to Třemošnice starts on the other side of the tracks, cd.cz line 236
 
 # Where a cross-border operator's feed has the station too
 London St Pancras: one station
