@@ -35,6 +35,7 @@ final class TimetableStoreBuilder {
         int[] minRunningDays = merged.trips().stream().mapToInt(MergedTrips.Trip::minRunningDays).toArray();
         long[] regular = regularDepartures(parts, eventTrips(parts.tripFirstEvent()), minRunningDays);
         RegularCalls.mark(regular, parts, merged.trips());
+        RegularCalls.markLines(regular, parts, merged.trips());
         return new LaidOut(parts, regular);
     }
 
