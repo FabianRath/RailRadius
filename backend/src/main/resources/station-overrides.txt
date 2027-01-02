@@ -267,6 +267,17 @@ greece;7300047;merge;greece:6928c3c050ab5bc72b39ce47
 greece;7300730;merge;greece:6928c3c050ab5bc72b39ce4d
 greece;7300744;merge;greece:6928c3c050ab5bc72b39ce55
 
+## Ukraine: one station in several feeds and two scripts
+# The Ukrainian feed's station joins that of the Polish one by its name, and is then no longer there for the others
+# (ForeignStopSnapper), which would stand beside it with the clock of Vienna or Chisinau.
+# Київ-Пасажирський
+austria;ua:22005:1:1;merge;ukraine:2200005
+moldova;2200001;merge;ukraine:2200005
+# Львів-Головний
+austria;ua:22025:1:1;merge;ukraine:2200025
+# Козятин I, which the Ukrainian feed's trains don't call at
+moldova;2200302;merge;poland:125072
+
 ## China: stations of new lines, 3 to 165 km from their place
 # The feed puts them on a neighbour or spreads them evenly between two known stations. The places are those of the
 # station of that Chinese name in OSM; the trains' times fit them (120 to 230 km/h)

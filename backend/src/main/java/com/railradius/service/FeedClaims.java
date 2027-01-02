@@ -33,7 +33,7 @@ final class FeedClaims {
         stationsBySource.forEach((source, stations) -> {
             List<String> countries = stations.stream().mapToObj(network::station).map(Station::getCountry)
                     .filter(Objects::nonNull).toList();
-            HomeCountries.of(countries).ifPresentOrElse(home -> homeBySource.put(source, home), () -> {
+            HomeCountries.of(source, countries).ifPresentOrElse(home -> homeBySource.put(source, home), () -> {
                 if (!countries.isEmpty()) operatorsOwn.add(source);
             });
         });

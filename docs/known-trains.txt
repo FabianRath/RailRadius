@@ -245,6 +245,7 @@ Vilnius = 54.6702 25.2844
 Kaunas = 54.8862 23.9308
 Klaipėda = 55.7207 21.1371
 Kyiv = 50.4404 30.4890
+Chop = 48.4327 22.2070
 Lviv = 49.8397 23.9922
 Tokyo = 35.6812 139.7671
 Shin-Osaka = 34.7336 135.5000
@@ -754,6 +755,8 @@ Vilnius - Kaunas: at most 1:35, at least 10 a day | ltglink.lt
 Vilnius - Klaipėda: at most 4:50, at least 3 a day | ltglink.lt
 Kyiv - Lviv: at most 8:30, at least 6 a day | uz.gov.ua
 Kyiv - Przemyśl Główny: at most 10:30, at least 3 a day | uz.gov.ua
+Kyiv > Budapest-Keleti: leaves 8:15 to 9:00, arrives 5:30 to 6:20 | 9 Transcarpathia, 08:37-06:00, uz.gov.ua, Dec 2026
+Chop > Košice: leaves 9:40 to 10:20, arrives 12:00 to 12:40 | 961, 09:59, uz.gov.ua, Dec 2026
 
 # Outside Europe
 Tokyo - Shin-Osaka: at most 2:40, at least 80 a day | Tokaido Shinkansen, global.jr-central.co.jp
@@ -860,6 +863,7 @@ Tokyo > Izumoshi: leaves 21:10 to 21:45, arrives 9:40 to 10:20 | night train Sun
 
 # The big ones, each of which is one entry on the map
 Köln Hbf: one station
+Kyiv: one station
 Berlin Hbf: one station
 Hamburg Hbf: one station
 Frankfurt (Main) Hbf: one station

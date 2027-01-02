@@ -1,0 +1,11 @@
+# The home country of feeds where most of the stations don't lie in it (HomeCountries). Every other feed is at home
+# where more than half of its stations lie, and one without such a country, as Eurostar's, is a single operator's own.
+# At home, a feed's stations take in the other feeds' copies of them, and its times count where copies of a train
+# differ. Takes effect at the next load from the zips (admin panel: Reload GTFS), not on a start from the binary cache.
+# Format: source;country (ISO code)
+# Each line says why.
+
+# Has only trains over the border, and since the zip of 2026-12-31 only the stations they call at: 6 of 32 in Ukraine.
+# Without this line Mukachevo, Stryi and Svaliava stood there twice, once with the clock of Bratislava or Vienna, and
+# train 961 left Chop an hour late, as the Slovak feed has it
+ukraine;UA
