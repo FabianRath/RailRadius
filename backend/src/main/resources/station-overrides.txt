@@ -83,6 +83,23 @@ france-idf;IDFM:71370;merge;france:StopArea:OCE87384008
 france-idf;IDFM:67292;merge;france:StopArea:OCE87276469
 france-idf;IDFM:63812;merge;france:StopArea:OCE87393843
 france-idf;IDFM:63880;merge;france:StopArea:OCE87393009
+# The other stations of both feeds. At some, each has about as many neighbours as the other, so that a week's new file
+# could move the ID: that of 2 January 2027 took over Montereau and Champagne-sur-Seine
+france-idf;IDFM:61414;merge;france:StopArea:OCE87682302
+france-idf;IDFM:61537;merge;france:StopArea:OCE87682450
+france-idf;IDFM:411379;merge;france:StopArea:OCE87116582
+france-idf;IDFM:411397;merge;france:StopArea:OCE87271593
+france-idf;IDFM:411441;merge;france:StopArea:OCE87276006
+france-idf;IDFM:411483;merge;france:StopArea:OCE87684001
+france-idf;IDFM:411493;merge;france:StopArea:OCE87393488
+france-idf;IDFM:478855;merge;france:StopArea:OCE87545137
+france-idf;IDFM:59836;merge;france:StopArea:OCE87545525
+france-idf;IDFM:60665;merge;france:StopArea:OCE87393314
+france-idf;IDFM:65931;merge;france:StopArea:OCE87381509
+france-idf;IDFM:66157;merge;france:StopArea:OCE87415885
+france-idf;IDFM:68385;merge;france:StopArea:OCE87111849
+france-idf;IDFM:71410;merge;france:StopArea:OCE87271007
+france-idf;IDFM:74127;merge;france:StopArea:OCE87415604
 # The same for two stations of Transdev's Marseille-Nice feed
 france-trsi;87755371;merge;france:StopArea:OCE87755371
 france-trsi;87756254;merge;france:StopArea:OCE87756254
@@ -246,6 +263,9 @@ japan;10714;merge;japan:4089
 # it more than 5 minutes.
 # Madrid Atocha, the Cercanías station beside the high-speed one
 spain-cercanias;18000;merge;spain:60000
+# Paris Gare du Nord and Saint-Lazare with the RER E's stations Magenta and Haussmann Saint-Lazare
+france-idf;IDFM:478733;merge;france:StopArea:OCE87271007
+france-idf;IDFM:73688;merge;france:StopArea:OCE87384008
 
 ## Greece: one station under two IDs, one for each of the feed's two sets of trips (Hellenic Train)
 # The names differ or the places lie up to 2 km apart, so they were not merged, and one of the two had trains only on the

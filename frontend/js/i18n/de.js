@@ -74,7 +74,7 @@ export default {
     'landscape.tilt': 'Ansicht kippen',
     'landscape.about': 'Über diese Karte',
     'landscape.aboutScope': 'Sie zeigt Europa und nur Züge aus aktuellen Fahrplänen. Ein Land, dessen Fahrplan abgelaufen ist, ist flach.',
-    'landscape.aboutCounts': 'Manche Zahlen stimmen bekanntermaßen nicht: Paris ist ohne seine Vorortzüge zu niedrig, und manche Züge über eine Grenze zählen doppelt.',
+    'landscape.aboutCounts': 'Manche Zahlen sind bekanntermaßen zu hoch: Manche Züge über eine Grenze zählen doppelt.',
     'landscape.underOneTrain': 'weniger als ein Zug am Tag',
     'landscape.loading': 'Landschaft wird geladen…',
     'landscape.failed': 'Die Landschaft konnte nicht geladen werden. Bitte versuche es später noch einmal.',

@@ -53,6 +53,10 @@ station;amtrak:CHI;8
 station;japan:9708;7
 # Madrid Atocha, ours: the walk of 3 minutes between its two halves and the high-speed trains' baggage check
 station;spain:60000;10
+# Paris Gare du Nord and Saint-Lazare with the RER E: the middle of the walks between the platforms in the
+# transfers.txt of france-idf
+station;france:StopArea:OCE87271007;6
+station;france:StopArea:OCE87384008;7
 
 ## Austria: OeBB-Infrastruktur, Mindestuebergangszeiten 2027; every other station there takes 5 minutes
 station;austria:Pat:43:3622;4
