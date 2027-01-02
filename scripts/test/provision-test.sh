@@ -55,6 +55,9 @@ called "chown railradius:railradius $root/opt/railradius/data" || fail "data/ no
 called "chown -hR root:root $root/opt/railradius/frontend" || fail "frontend/ not root's"
 ! grep -qE "chown railradius:railradius .*/(frontend|railradius)( |$)" "$calls" \
   || fail "frontend/ or the app folder given to the app's user"
+# Before -jar, as what follows the jar goes to the app, not to Java
+grep -qE '^ExecStart=/usr/bin/java .*-Djdk\.virtualThreadScheduler\.parallelism=256 .*-jar ' \
+  "$root/etc/systemd/system/railradius.service" || fail "the app runs without its 256 real threads"
 grep -q '^ProtectSystem=strict$' "$root/etc/systemd/system/railradius.service" || fail "unit not sandboxed"
 grep -q '^ReadWritePaths=/opt/railradius/data$' "$root/etc/systemd/system/railradius.service" \
   || fail "sandbox does not leave data/ writable"

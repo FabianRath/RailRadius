@@ -9,6 +9,7 @@ import java.time.LocalDate;
 import java.util.BitSet;
 import java.util.List;
 import java.util.Map;
+import java.util.stream.IntStream;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -51,6 +52,28 @@ class RareTrainFilterTest {
         assertThatOneTrainRunsThroughB(network, "long:T1+short:T2");
     }
 
+    // A and R share the minute at X, as a diverted train can with one that has nothing to do with it
+    @Test
+    void anAlteredTrainIsRegularWhereItUsuallyCallsAndADivertedOneIsNot() {
+        TestNetwork network = networkOfTwoFeeds();
+        BitSet otherDays = new BitSet();
+        otherDays.set(DAY_COUNT, 2 * DAY_COUNT + 8);
+        BitSet allDays = new BitSet();
+        allDays.set(0, 2 * DAY_COUNT + 8);
+        network.addServices(Map.of("OTHER", ServiceDays.of(otherDays, FIRST_DAY),
+                "ALL", ServiceDays.of(allDays, FIRST_DAY)));
+        addTrip(network, "long:R", List.of("x:A", "x:B"), new TripInfo("1", null, null), "ALL", 0);
+        addTrip(network, "long:USUAL", List.of("x:B", "x:C"), new TripInfo("2", null, null), "OTHER", 0);
+        addTrip(network, "long:DIVERTED", List.of("x:A", "x:C"), new TripInfo("2", null, null), "S", 0);
+        addTrip(network, "long:USUAL3", List.of("x:B", "x:C"), new TripInfo("3", null, null), "OTHER", 5000);
+        addTrip(network, "long:MOVED", List.of("x:B", "x:C"), new TripInfo("3", null, null), "S", 9000);
+        TimetableStore store = network.store(0);
+
+        assertThat(IntStream.range(0, store.tripCount())
+                .filter(trip -> !store.isRegularDeparture(store.firstEvent(trip))).mapToObj(store::tripId))
+                .containsExactly("long:DIVERTED");
+    }
+
     private static void assertThatOneTrainRunsThroughB(TestNetwork network, String tripId) {
         TimetableStore store = network.store(0);
 
@@ -77,7 +100,12 @@ class RareTrainFilterTest {
 
     /** Leaves its first stop at firstSeconds and each next one 1000 s later, after a stop of 400 s. */
     private static void addTrip(TestNetwork network, String tripId, List<String> stops, int firstSeconds) {
-        network.addTrip(tripId, stops, NO_INFO, "S", DataQuality.EXACT);
+        addTrip(network, tripId, stops, NO_INFO, "S", firstSeconds);
+    }
+
+    private static void addTrip(TestNetwork network, String tripId, List<String> stops, TripInfo info,
+                                String serviceId, int firstSeconds) {
+        network.addTrip(tripId, stops, info, serviceId, DataQuality.EXACT);
         for (int leg = 0; leg + 1 < stops.size(); leg++) {
             int departureSeconds = firstSeconds + 1000 * leg;
             network.addLeg(tripId, stops.get(leg), stops.get(leg + 1), departureSeconds, departureSeconds + 600);

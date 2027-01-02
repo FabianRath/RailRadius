@@ -26,16 +26,27 @@ export const FEEDS = {
       9978: "Kadoma-shi: Keihan's station too, which OSM's Keihan routes name otherwise",
       5525: 'Dokkyo-daigakumae (Tobu): no OSM route or track found next to it',
       7880: 'Aso-Shimodajo (Minami Aso Railway): no OSM route or track found next to it',
+      // The feed has one stop for a railway and a metro or tram; OSM has the railway's station under another name or
+      // beside it
+      2871: 'Wadamisaki: the terminus of JR West\'s Wadamisaki Line too',
+      5828: 'Oshiage: Keisei and Tobu run on to it',
+      7988: 'Gomemmachi: on the way of Tosa Kuroshio\'s Gomen-Nahari Line, not only the tram\'s',
+      9781: 'Yodoyabashi: the terminus of the Keihan Main Line too',
+      9806: 'Temmabashi: on the Keihan Main Line too',
+      9967: 'Kitahama: on the Keihan Main Line too',
+      10118: 'Tenjimbashisuji-6-chome: the terminus of the Hankyu Senri Line too',
     },
     railHops: [
       ['1874', '5518', 'Kita-Senju–Kosuge: Tobu Skytree Line, which OSM routes leave unlinked'],
       ['10314', '10927', 'Kosoku-Nagata–Itayado: Kobe Rapid Transit, which OSM routes leave unlinked'],
+      ['5802', '5828', "Aoto–Oshiage: the hop of Keisei's airport trains over their own line's stops"],
     ],
     metroHops: [
       ['2804', '10068', 'Sumiyoshi–Uozaki: Rokko Liner'],
       ['2816', '10209', 'Shin-Kobe–Tanigami: Hokushin Line'],
       ['2029', '6050', "Kannai–Kamiooka: the Blue Line rapid's hop over its own stops"],
       ['1780', '6019', "Shin-Yokohama–Yokohama: the Blue Line rapid's hop over its own stops"],
+      ['1621', '5828', "Kinshicho–Oshiage: the metro's Hanzomon Line, whose trains run on over Tobu's line"],
     ],
   },
 };

@@ -24,10 +24,11 @@ final class StationOverrides {
     /**
      * CHECKED changes nothing: a person checked the stop and found it right, so the sanity rules leave it alone.
      * MERGE folds the stop into another station, which keeps its name and position. ENGLISH replaces a wrong English
-     * name of the feed's translations ({@link StopNameTranslations}).
+     * name of the feed's translations ({@link StopNameTranslations}). CLOCK replaces a wrong time zone, with which the
+     * feed also worked out the stop's times.
      */
     enum Action {
-        MOVE(5), HIDE(3), CHECKED(3), MERGE(4), ENGLISH(4);
+        MOVE(5), HIDE(3), CHECKED(3), MERGE(4), ENGLISH(4), CLOCK(4);
 
         private final int fields;
 
@@ -38,10 +39,11 @@ final class StationOverrides {
 
     /**
      * lat and lon are set for {@link Action#MOVE} only, mergeInto (a canonical stop ID) for {@link Action#MERGE},
-     * english for {@link Action#ENGLISH}; group is the {@code ## } heading above the line, null above the first one.
+     * english for {@link Action#ENGLISH}, timeZone for {@link Action#CLOCK}; group is the {@code ## } heading above the
+     * line, null above the first one.
      */
     record Fix(String source, String rawStopId, Action action, double lat, double lon, String mergeInto,
-                    String english, String group) {}
+                    String english, String timeZone, String group) {}
 
     private final Map<String, Fix> bySourceAndStop = new HashMap<>();
 
@@ -62,7 +64,8 @@ final class StationOverrides {
         return Optional.ofNullable(bySourceAndStop.get(StopIds.of(source, rawStopId)));
     }
 
-    // Format: source;raw stop ID; then move;lat;lon or hide or checked or merge;canonical stop ID or english;name
+    // Format: source;raw stop ID; then move;lat;lon or hide or checked or merge;canonical stop ID or english;name or
+    // clock;zone
     private static Fix parse(String line, String group) {
         List<String> fields = ResourceLines.fields(line);
         Action action = fields.size() < MIN_FIELDS ? null : Arrays.stream(Action.values())
@@ -75,6 +78,7 @@ final class StationOverrides {
                 move ? Double.parseDouble(fields.get(3)) : Double.NaN,
                 move ? Double.parseDouble(fields.get(4)) : Double.NaN,
                 action == Action.MERGE ? fields.get(3) : null,
-                action == Action.ENGLISH ? fields.get(3) : null, group);
+                action == Action.ENGLISH ? fields.get(3) : null,
+                action == Action.CLOCK ? fields.get(3) : null, group);
     }
 }

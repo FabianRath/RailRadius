@@ -31,7 +31,7 @@ station;germany:de:11000:900058101;Berlin Südkreuz
 station;germany:de:11000:900007102;Berlin Gesundbrunnen
 station;germany:de:11000:900120005;Berlin Ostbahnhof
 station;germany:de:11000:900120003;Berlin Ostkreuz
-station;germany:de:11000:900160004;Berlin Lichtenberg
+station;germany:de:11000:900160004:1;Berlin Lichtenberg
 station;germany:de:11000:900029101;Berlin Spandau
 station;germany:de:11000:900023201;Berlin Zoologischer Garten
 
@@ -84,7 +84,6 @@ station;morocco:191;Casa Oasis
 
 city;chicago;Chicago
 station;amtrak:CHI;Chicago Union Station
-station;metra:OTC;Chicago OTC
 station;metra:MILLENNIUM;Millennium Station
 station;metra:LSS;LaSalle Street
 
@@ -187,7 +186,6 @@ station;japan:5932;Tsukushino
 
 city;madrid;Madrid
 station;spain:60000;Madrid-Puerta de Atocha-Almudena Grandes
-station;spain-cercanias:18000;Madrid-Atocha Cercanías
 station;spain:17000;Madrid-Chamartín-Clara Campoamor
 station;spain-cercanias:10000;Madrid-Príncipe Pío
 
@@ -342,3 +340,4 @@ station;austria:Pat:49:345;Wien Franz-Josefs-Bahnhof
 city;wuhan;Wuhan
 station;china:WHN;Wuhan
 station;china:HKN;Hankou
+station;china:NEI;武昌

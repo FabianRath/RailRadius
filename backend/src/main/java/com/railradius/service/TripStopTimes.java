@@ -19,10 +19,11 @@ final class TripStopTimes {
 
     /**
      * A raw stop as the feed's trips need it; station is null for one without a place. A coach rule drops the trips
-     * that call there, a cut rule cuts them, and at the end of a cut edge the next stop decides.
+     * that call there, a cut rule cuts them, and at the end of a cut edge the next stop decides. clockErrorSeconds is
+     * null for a stop whose clock the feed has right.
      */
-    record Stop(String rawId, Station station, int number, boolean hidden, NotRailRules.Rule coachRule,
-                NotRailRules.Rule cutRule, boolean endsCutEdge) {}
+    record Stop(String rawId, Station station, int number, boolean hidden, Integer clockErrorSeconds,
+                NotRailRules.Rule coachRule, NotRailRules.Rule cutRule, boolean endsCutEdge) {}
 
     int count;
     Stop[] stop = new Stop[0];
@@ -42,11 +43,16 @@ final class TripStopTimes {
                 if (at.hidden()) continue;
                 stop[count] = at;
                 sequences[count] = rows.sequence(row);
-                arrivals[count] = rows.arrivalSeconds(row);
-                departures[count] = rows.departureSeconds(row);
+                arrivals[count] = onRightClock(rows.arrivalSeconds(row), at);
+                departures[count] = onRightClock(rows.departureSeconds(row), at);
                 access[count++] = rows.access(row);
             }
         }
+    }
+
+    private static int onRightClock(int seconds, Stop at) {
+        return seconds == UntimedStops.NO_TIME || at.clockErrorSeconds() == null ? seconds
+                : seconds + at.clockErrorSeconds();
     }
 
     private void growTo(int capacity) {
@@ -127,6 +133,22 @@ final class TripStopTimes {
             if (arrivals[i] > departures[i] && dayEarlier <= departures[i] && dayEarlier >= departures[i - 1]) {
                 arrivals[i] = dayEarlier;
             }
+        }
+    }
+
+    /**
+     * Amtrak's feed gives a stop on a wrong clock, an hour early, and as the train then arrives there before it has left
+     * the stop before, that stop and all after it a day late. So a hop of a day and more to such a stop loses the day.
+     */
+    void takeDayOffLateStops() {
+        int lateSeconds = 0;
+        for (int i = 1; i < count; i++) {
+            if (stop[i].clockErrorSeconds() != null
+                    && arrivals[i] - lateSeconds - departures[i - 1] >= GtfsTime.SECONDS_PER_DAY) {
+                lateSeconds += GtfsTime.SECONDS_PER_DAY;
+            }
+            arrivals[i] -= lateSeconds;
+            departures[i] -= lateSeconds;
         }
     }
 

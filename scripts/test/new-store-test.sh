@@ -29,6 +29,7 @@ old_store() {
   echo old > "$data/gtfs-store.bin"
   echo 'old info' > "$data/gtfs-store.bin.build.json"
   echo 'old report' > "$data/gtfs-store-sanity.json"
+  echo 'old ids' > "$data/moved-stations.tsv"
 }
 run() { # run <expected exit code> [argument]...
   local expected=$1 code=0
@@ -52,6 +53,8 @@ run 0
 in_use new && in_use old .before || fail "the new store is not in use, or the old one not kept"
 called 'checks new against old' && called 'maps of new' || fail "not checked, or no map files: $(cat "$calls")"
 [[ ! -e "$data/new-store" ]] || fail "build folder left behind"
+# The old store's table of moved stations doesn't fit the new one
+[[ ! -e "$data/moved-stations.tsv" && -e "$data/moved-stations.tsv.before" ]] || fail "the old table is still in use"
 echo served > "$dir/served.bin"
 run 0 "$dir/served.bin"
 called 'checks new against served' || fail "not compared with the served store"

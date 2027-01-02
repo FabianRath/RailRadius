@@ -57,7 +57,7 @@ cd ../rr-release
 scripts/deploy.sh <jar|frontend|data|store|all>
 ```
 
-Check that `HEAD` there is the merge commit of step 3. For `data` and `store`, first copy the files that `deploy.sh` lists in `data_files`, each with its `.build.json`, into the worktree's `backend/data/`.
+Check that `HEAD` there is the merge commit of step 3. For `data` and `store`, first copy the files that `deploy.sh` lists in `data_files`, each with its `.build.json`, and for a store its `moved-stations.tsv` (`docs/HOSTING.md` → Deploying, Old station IDs), into the worktree's `backend/data/`.
 
 ## 6. Check and clean up
 

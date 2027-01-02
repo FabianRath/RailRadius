@@ -39,6 +39,21 @@ check-in;netherlands:stoparea:18188;40
 ## only train from Finland arrives 9 minutes before the night train leaves
 station;sweden:740000150;9
 
+## Stations joined by hand with one over 4 minutes' walk away (station-overrides.txt, #398): SBB's minutes at
+## Alpnachstad, ekitan.com's at Yokkaichi, else the walk by OSM's router, rounded up, and 2 minutes for the way out. They
+## hold for every change there
+station;switzerland:8508317;7
+station;italy:IT::StopPlace:otherTRENITALIA:830008304;9
+station;italy:IT::StopPlace:otherTRENITALIA:830008406;9
+station;spain:61307;7
+station;portugal:94_39008;10
+station;hungary:3613;7
+station;netherlands:stoparea:18120;7
+station;amtrak:CHI;8
+station;japan:9708;7
+# Madrid Atocha, ours: the walk of 3 minutes between its two halves and the high-speed trains' baggage check
+station;spain:60000;10
+
 ## Austria: OeBB-Infrastruktur, Mindestuebergangszeiten 2027; every other station there takes 5 minutes
 station;austria:Pat:43:3622;4
 station;austria:Pat:43:3780;4
@@ -284,7 +299,6 @@ station;netherlands:stoparea:18116;2
 station;netherlands:stoparea:18117;4
 station;netherlands:stoparea:18118;4
 station;netherlands:stoparea:18119;2
-station;netherlands:stoparea:18120;2
 station;netherlands:stoparea:18121;2
 station;netherlands:stoparea:18122;4
 station;netherlands:stoparea:18123;2

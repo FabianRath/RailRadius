@@ -37,8 +37,15 @@ public class GtfsStopLoader {
 
     private final StationOverrides overrides = new StationOverrides();
 
+    /** timeZone is stop_timezone, or the right one where an override says it is wrong: then the feed's is wrongZone. */
     record GtfsStop(String stopId, String name, double lat, double lon, String parentStation, String timeZone,
-                    String vehicleType) {}
+                    String wrongZone, String vehicleType) {
+
+        /** Seconds to add to the feed's times at the stop, which it worked out on that day with the wrong clock. */
+        int clockErrorSeconds(int epochDay) {
+            return wrongZone == null ? 0 : FeedClock.secondsAhead(wrongZone, timeZone, epochDay);
+        }
+    }
 
     Map<String, GtfsStop> load(ZipFile zipFile) throws IOException {
         Map<String, GtfsStop> stops = new HashMap<>();
@@ -58,7 +65,8 @@ public class GtfsStopLoader {
                 if (stopId == null) continue;
                 stops.put(stopId, new GtfsStop(stopId, csv.text(nameCol), csv.decimal(latCol),
                         csv.decimal(lonCol), csv.sharedText(parentCol, parents),
-                        csv.sharedText(timeZoneCol, timeZones), csv.sharedText(vehicleTypeCol, vehicleTypes)));
+                        csv.sharedText(timeZoneCol, timeZones), null,
+                        csv.sharedText(vehicleTypeCol, vehicleTypes)));
             }
         }
         return stops;
@@ -70,7 +78,7 @@ public class GtfsStopLoader {
                 .map(name -> {
                     if (name.english() != null) translations.addEnglish(stopId, name.english());
                     return new GtfsStop(stopId, name.local(), stop.lat(), stop.lon(), stop.parentStation(),
-                            stop.timeZone(), stop.vehicleType());
+                            stop.timeZone(), stop.wrongZone(), stop.vehicleType());
                 })
                 .orElse(stop));
     }
@@ -84,7 +92,10 @@ public class GtfsStopLoader {
                     hidden.add(stop.stopId());
                 } else if (override.action() == StationOverrides.Action.MOVE) {
                     stops.put(stop.stopId(), new GtfsStop(stop.stopId(), stop.name(), override.lat(), override.lon(),
-                            stop.parentStation(), stop.timeZone(), stop.vehicleType()));
+                            stop.parentStation(), stop.timeZone(), null, stop.vehicleType()));
+                } else if (override.action() == StationOverrides.Action.CLOCK) {
+                    stops.put(stop.stopId(), new GtfsStop(stop.stopId(), stop.name(), stop.lat(), stop.lon(),
+                            stop.parentStation(), override.timeZone(), stop.timeZone(), stop.vehicleType()));
                 } else if (override.action() == StationOverrides.Action.ENGLISH) {
                     translations.correctEnglish(stop.stopId(), override.english());
                     stops.values().stream().filter(child -> stop.stopId().equals(child.parentStation()))

@@ -14,6 +14,7 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.TreeMap;
 import java.util.function.Consumer;
+import java.util.function.Predicate;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 
@@ -22,7 +23,9 @@ import java.util.stream.IntStream;
  * <ul>
  * <li>its feed says so ({@link SeatTransfers}), or does at a listed place ({@link ThroughPlaces}), or
  * <li>the other has the same train number ({@link TrainNumber}) and leaves the station it ends at within
- * {@link #MAX_STOP_MINUTES}, or
+ * {@link #MAX_STOP_MINUTES}, at night {@link #MAX_NIGHT_STOP_MINUTES}, or the next one within
+ * {@link #MAX_HOP_MINUTES} where the two are listed ({@link ThroughPlaces.NextStation}): two parts that meet between
+ * two stations, or
  * <li>the other has the same number, starts at a station on its way and passes its last one, at the same times: two
  * feeds that each have a part of the train, overlapping around the border.
  * </ul>
@@ -41,6 +44,13 @@ import java.util.stream.IntStream;
 final class ThroughTrainLinks {
 
     static final int MAX_STOP_MINUTES = 45;
+    // Night trains wait for the morning or for through coaches: Berlin-Wien stands in Břeclav for 117 minutes. By day
+    // such a wait is another train of the number (Denmark's 252 at Roskilde), and another feed mostly has it whole
+    static final int MAX_NIGHT_STOP_MINUTES = 120;
+    private static final int NIGHT_END_SECONDS = 6 * GtfsTime.SECONDS_PER_HOUR;
+    // An in-seat transfer needs no guess. Only a stop that could be a day's turnround is left out
+    static final int MAX_SEATED_STOP_MINUTES = 180;
+    static final int MAX_HOP_MINUTES = 10;
     private static final int NOT_JOINING = -1;
     // Feeds differ by a minute or two in the times of a train they share
     private static final int SAME_TIME_MINUTES = 2;
@@ -56,8 +66,8 @@ final class ThroughTrainLinks {
 
     /**
      * Trip {@code from} runs on as {@code to} on {@code days} (from's days): its first {@code keptStops} stops, then
-     * to's from stop {@code joinStop}, which is the same station, on. With {@code copiedStops} above 0 the joined train
-     * has only to's first that many stops, and to runs as a train of its own as well.
+     * to's from stop {@code joinStop} on, which is the same station or the listed next one. With {@code copiedStops}
+     * above 0 the joined train has only to's first that many stops, and to runs as a train of its own as well.
      */
     record Link(int from, int to, int keptStops, int joinStop, int dayShift, ServiceDays days, String rule,
                 int copiedStops) {
@@ -91,6 +101,8 @@ final class ThroughTrainLinks {
     private final int[] numberIndexes;
     // The trips their number can join to another, by numberAt their first station
     private final IntsByKey starting = new IntsByKey();
+    // By station the one a listed train goes on from, both ways
+    private final Map<Integer, Integer> nextStations = new HashMap<>();
 
     private ThroughTrainLinks(List<Trip> trips, RailNetwork network) {
         this.network = network;
@@ -107,6 +119,13 @@ final class ThroughTrainLinks {
             numberIndexes[trip] = indexes.computeIfAbsent(numbers[trip], number -> indexes.size());
             starting.add(numberAt(trip, trips.get(trip).station(0)), trip);
         }
+        for (ThroughPlaces.NextStation pair : FeedRules.APP.throughPlaces().nextStations()) {
+            String first = network.stationOf(pair.stopId());
+            String second = network.stationOf(pair.nextStopId());
+            if (network.getStation(first) == null || network.getStation(second) == null) continue;
+            nextStations.put(network.stationNumber(first), network.stationNumber(second));
+            nextStations.put(network.stationNumber(second), network.stationNumber(first));
+        }
     }
 
     /** Every link between two of the trips, once, with the trips as their places in the list. */
@@ -116,6 +135,7 @@ final class ThroughTrainLinks {
         links.addAll(finder.bySeatPairs(seatPairs));
         links.addAll(finder.byNumber());
         links.addAll(finder.byOverlap());
+        links.addAll(finder.byNextStation(links));
         List<Link> found = merged(links);
         List<Link> kept = finder.withoutRare(found);
         log.info("Through trains: {} links between trips of cut trains {}, {} dropped as rare", kept.size(),
@@ -165,7 +185,7 @@ final class ThroughTrainLinks {
         if (!sameTrain && way.turnsRound(first, second, WayForward.MIN_IN_SEAT) || WayForward.goesBack(first, second)) {
             return Optional.empty();
         }
-        return endToStart(pair.from(), pair.fromDays(), pair.to(), pair.toDays(), "seat");
+        return endToStart(pair.from(), pair.fromDays(), pair.to(), pair.toDays(), "seat", MAX_SEATED_STOP_MINUTES);
     }
 
     /** At a listed place the train goes on, with the next trip's stops as far as they lead on (class comment). */
@@ -174,20 +194,62 @@ final class ThroughTrainLinks {
         int leading = way.stopsLeadingOn(trips.get(pair.from()), second);
         // The first stop is where they meet
         if (leading < 2) return Optional.empty();
-        return endToStart(pair.from(), pair.fromDays(), pair.to(), pair.toDays(), "place")
+        return endToStart(pair.from(), pair.fromDays(), pair.to(), pair.toDays(), "place", MAX_SEATED_STOP_MINUTES)
                 .map(link -> leading == second.stopCount() ? link : link.copying(leading));
     }
 
     /** Pairs of the same number that end and start at one station, on the days where no other could be meant. */
     private List<Link> byNumber() {
-        IntsByKey ending = new IntsByKey();
-        for (int i = 0; i < trips.size(); i++) {
-            if (joinsByNumber(i)) ending.add(numberAt(i, trips.get(i).lastStation()), i);
-        }
+        IntsByKey ending = ending(trip -> true);
         long[] cuts = Arrays.stream(ending.keys()).filter(starting::contains).toArray();
         IntsByKey passing = passing(cuts);
         return Arrays.stream(cuts).parallel().boxed()
                 .flatMap(cut -> linksAt(ending.get(cut), starting.get(cut), passing.get(cut)).stream()).toList();
+    }
+
+    /**
+     * As {@link #byNumber}, for parts that end and start at two listed stations next to each other, on the days where
+     * no other feed has the train: whole, or the rest of it from the first station on (the links found so far).
+     */
+    private List<Link> byNextStation(List<Link> found) {
+        IntsByKey ending = ending(trip -> nextStations.containsKey(trip.lastStation()));
+        IntsByKey passing = passing(ending.keys());
+        List<Link> links = new ArrayList<>();
+        for (long end : ending.keys()) {
+            // A key's lower half is the station
+            long start = end - (int) end + nextStations.get((int) end);
+            int[] passingHere = passing.get(end);
+            linksAt(ending.get(end), starting.get(start), passingHere).stream()
+                    .map(link -> withoutDaysOf(found, passingHere, link)).filter(link -> !link.days().isEmpty())
+                    .forEach(links::add);
+        }
+        return links;
+    }
+
+    private Link withoutDaysOf(List<Link> found, int[] passing, Link link) {
+        ServiceDays days = link.days();
+        for (Link other : found) {
+            if (other.from() == link.from() || other.to() == link.to() && other.dayShift() == link.dayShift()) {
+                days = days.minus(other.days());
+            }
+        }
+        for (int other : passing) {
+            Trip whole = trips.get(other);
+            if (callsAt(whole, trips.get(link.from()).station(0))
+                    && callsAt(whole, trips.get(link.to()).lastStation())) {
+                days = days.minus(whole.days());
+            }
+        }
+        return link.on(days);
+    }
+
+    /** These trips, by {@link #numberAt} their last station. */
+    private IntsByKey ending(Predicate<Trip> wanted) {
+        IntsByKey ending = new IntsByKey();
+        for (int i = 0; i < trips.size(); i++) {
+            if (joinsByNumber(i) && wanted.test(trips.get(i))) ending.add(numberAt(i, trips.get(i).lastStation()), i);
+        }
+        return ending;
     }
 
     /** The links between the trips of one number that end at a station and those that start there. */
@@ -197,7 +259,8 @@ final class ThroughTrainLinks {
             for (int second : starting) {
                 if (first == second) continue;
                 Trip next = trips.get(second);
-                endToStart(first, trips.get(first).days(), second, next.days(), "number")
+                endToStart(first, trips.get(first).days(), second, next.days(), "number",
+                        maxStopMinutes(trips.get(first), next))
                         .filter(link -> !WayForward.goesBack(trips.get(first), next)
                                 && !way.turnsRound(trips.get(first), next, WayForward.MIN_BY_NUMBER))
                         .ifPresent(here::add);
@@ -310,21 +373,32 @@ final class ThroughTrainLinks {
                         trips.get(other.from()).lastArrivalSeconds());
     }
 
-    private Optional<Link> endToStart(int from, ServiceDays fromDays, int to, ServiceDays toDays, String rule) {
+    private static int maxStopMinutes(Trip first, Trip next) {
+        boolean leavesAtNight = Math.floorMod(next.departureSeconds(0), GtfsTime.SECONDS_PER_DAY) < NIGHT_END_SECONDS;
+        return leavesAtNight && first.source().equals(next.source()) ? MAX_NIGHT_STOP_MINUTES : MAX_STOP_MINUTES;
+    }
+
+    private Optional<Link> endToStart(int from, ServiceDays fromDays, int to, ServiceDays toDays, String rule,
+                                      int maxStopMinutes) {
         Trip first = trips.get(from);
         Trip second = trips.get(to);
         int arrival = first.lastArrivalSeconds();
         int departure = second.departureSeconds(0);
+        boolean here = first.lastStation() == second.station(0);
         if (first.isTheoretical() != second.isTheoretical() || arrival == TimetableStore.NO_LEG
-                || departure == TimetableStore.NO_LEG || first.lastStation() != second.station(0)) {
+                || departure == TimetableStore.NO_LEG || !here && !isNext(first.lastStation(), second.station(0))) {
             return Optional.empty();
         }
         int dayShift = GtfsTime.daysToDeparture(arrival, departure);
         int stopMinutes = GtfsTime.waitSeconds(arrival, departure) / GtfsTime.SECONDS_PER_MINUTE;
-        if (dayShift < 0 || stopMinutes > MAX_STOP_MINUTES) return Optional.empty();
+        if (dayShift < 0 || stopMinutes > (here ? maxStopMinutes : MAX_HOP_MINUTES)) return Optional.empty();
         ServiceDays days = fromDays.intersect(toDays, dayShift);
         if (days.isEmpty()) return Optional.empty();
         return Optional.of(new Link(from, to, first.stopCount(), 0, dayShift, days, rule, 0));
+    }
+
+    private boolean isNext(int station, int other) {
+        return Objects.equals(nextStations.get(station), other);
     }
 
     /** Pairs of the same number where the second starts on the way of the first and passes its last station. */

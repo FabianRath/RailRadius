@@ -115,6 +115,27 @@ class WorldFeedFixesTest {
                 .containsExactly(tuple(24 * 60 + 40, 24 * 60 + 54));
     }
 
+    @Test
+    void stopOnAWrongClockGetsItsHourBackAndTheStopsAfterItLoseTheDay() throws IOException {
+        RailNetwork network = GtfsTestFixtures.network(tempDir, "testclock");
+
+        assertThat(minutesOf(network, "testclock:WT1", "testclock:WA", "testclock:WB"))
+                .containsExactly(tuple(8 * 60 + 30, 9 * 60 + 20));
+        assertThat(minutesOf(network, "testclock:WT1", "testclock:WB", "testclock:WC"))
+                .containsExactly(tuple(9 * 60 + 25, 9 * 60 + 50));
+        assertThat(minutesOf(network, "testclock:WT2", "testclock:WC", "testclock:WB"))
+                .containsExactly(tuple(12 * 60, 12 * 60 + 20));
+        assertThat(network.getStation("testclock:WB").getTimeZone()).isEqualTo("Europe/Berlin");
+    }
+
+    @Test
+    void hopOfMoreThanADayToAStopOnTheRightClockKeepsItsDay() throws IOException {
+        RailNetwork network = GtfsTestFixtures.network(tempDir, "testclock");
+
+        assertThat(minutesOf(network, "testclock:WT3", "testclock:WA", "testclock:WC"))
+                .containsExactly(tuple(10 * 60, 35 * 60));
+    }
+
     // By Berlin's clock KT1 leaves the evening before all year, KT2 only in winter and on 25 October, whose night is
     // an hour longer: both trips have a part that moves by 17 h, on other days
     @Test

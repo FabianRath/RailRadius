@@ -7,12 +7,19 @@
 #   checked: changes nothing; the stop was checked and is right, so StationSanity no longer flags it.
 #   merge;<canonical stop ID>: folds the stop into that station, which keeps its name and position (and stays the
 #     station whatever the merge rules decide); the stop's own name becomes a search name of it.
+#   clock;<time zone>: the stop's time zone, where the feed has a wrong one. Its times there move by the hours between the
+#     two clocks on the feed's first day, as the feed worked them out with the wrong one.
 #   english;<name>: the English name of a stop in another script, whose translation in the feed is wrong. For names in
 #     Latin letters use station-name-rules.txt.
 # Each line says why, with where the right position comes from.
 
 # 1° south of the real Passau Hbf (germany:de:09262:156); found in the #112 routing sweep
 belgien;nmbssncb:s-passauhbf;move;48.573632;13.450776
+
+# Vancouver in the state of Washington has the clock of Vancouver in British Columbia, which has summer time all year
+# since November 2026: it is an hour ahead of Portland's and Seattle's in winter. Amtrak's timetables of 2 January 2027
+# have every train there an hour later than the feed
+amtrak;VAN;clock;America/Los_Angeles
 
 # Right where they are: Tabriz and Tehran in Iran, served by the Turkish feed's international trains, outside the
 # covered countries (country), and Tehran's coordinates swapped happen to lie in Russia (range)
@@ -161,8 +168,15 @@ germany;de:14626:9009:0:1;merge;germany:pl:unknown:EVANR-5100244
 germany;de:09180:30020:0:1;merge;germany:de:09180:99221:1:1
 germany;ch:23005:6;merge;germany:ch:1:sloid:90
 # Fangschleuse moved on 24 July 2026 (Wikipedia); trains still stand at the two stops of the old station too
-germany;de:12067:900310003;merge;germany:de:12067:900310031
-germany;de:12067:900310003:1:50;merge;germany:de:12067:900310031
+germany;de:12067:900310003;merge;germany:000031003107
+germany;de:12067:900310003:1:50;merge;germany:000031003107
+# The same from the zip of 19 December 2026 on, 20 to 325 m apart
+germany;de:13076:8010151;merge;germany:de:15086:8010151:1:02
+germany;de:12069:900220306_G;merge;germany:de:12069:900220306
+germany;de:08415:28818_G;merge;germany:de:08415:28818
+germany;de:08212:1003;merge;germany:de:08212:1003_G
+germany;de:08212:37:3:3;merge;germany:de:08212:1004
+germany;de:08212:37:11:11;merge;germany:de:08212:1004
 # Potůčky 3.4 km and Treviso Centrale 4.8 km from where the home feed and OSM have them
 germany;000000743054;merge;czechia:czptt:stop:CZ:74305
 italy-italo;IT::StopPlace:TRX;merge;italy:IT::StopPlace:otherTRENITALIA:830002712
@@ -182,6 +196,76 @@ spain-euskotren;ES:Euskotren:StopPlace:2636:;merge;spain:11600
 germany;de:02000:80953;merge;germany:de:02000:8002553
 switzerland;8515296;merge;switzerland:8501609
 italy-trenord;S00023;merge;italy:IT::StopPlace:otherTRENITALIA:830000248
+
+## A line whose terminus lies beside the station, under another name
+# No train calls at both, so without these lines nobody could search to or from the whole line (#398). Each pair is one
+# place on foot: the minutes are SBB's own where it publishes them (transfers.txt), else the walk by OSM's router.
+# Where it takes over 4 minutes, change-times.txt gives the station more than 5.
+# Gornergrat Bahn (5 min), Rigi Bahnen (5), Pilatus Bahn (7), Brienz Rothorn Bahn (3 to 5), Centovalli line (4)
+switzerland;8501690;merge;switzerland:8501689
+switzerland;8505063;merge;switzerland:8505004
+switzerland;8508458;merge;switzerland:8508317
+switzerland;8508350;merge;switzerland:8508305
+switzerland;8505470;merge;switzerland:8505400
+# Roma Nord's line from Viterbo (7 min) and the one to Ostia, which starts beside Roma Ostiense (7)
+italy-cotral;RN_VITERBO;merge;italy:IT::StopPlace:otherTRENITALIA:830008304
+italy-cotral;RL_PORTASPAOLO;merge;italy:IT::StopPlace:otherTRENITALIA:830008406
+# The narrow-gauge line from Cartagena to Los Nietos (5 min) and the Vouga line (8)
+spain-cercanias;05951;merge;spain:61307
+portugal;94_44016;merge;portugal:94_39008
+# The line to Třemošnice (3 min), the narrow gauge of Jindřichův Hradec (3) and that of Balatonfenyves (5)
+czechia;czptt:stop:CZ:58000;merge;czechia:czptt:stop:CZ:54044
+czechia;czptt:stop:CZ:00701;merge;czechia:czptt:stop:CZ:74362
+hungary;988;merge;hungary:3613
+# The museum line to Simpelveld (5 min)
+netherlands;NL:S:66270001;merge;netherlands:stoparea:18120
+# Chicago's Ogilvie Transportation Center, two blocks north of Union Station (6 min): Metra's three Union Pacific lines
+metra;OTC;merge;amtrak:CHI
+# Japan: stations of two companies next to each other, 1 to 5 min. The JR or larger one stays, but at Kusanagi, where
+# the feed's JR name has no Latin letters
+japan;10900;merge;japan:3709
+japan;10527;merge;japan:3625
+japan;10033;merge;japan:2781
+japan;10339;merge;japan:3285
+japan;9103;merge;japan:11313
+japan;8855;merge;japan:2226
+japan;2206;merge;japan:8574
+japan;8504;merge;japan:849
+japan;9157;merge;japan:2498
+japan;8518;merge;japan:910
+japan;9089;merge;japan:2663
+japan;10381;merge;japan:3452
+japan;11044;merge;japan:9708
+japan;9680;merge;japan:2985
+japan;11077;merge;japan:4081
+japan;5001;merge;japan:1474
+japan;10714;merge;japan:4089
+
+## Two stations of a big city that are one interchange
+# Passengers change between them on foot, and the railways' planners send them that way (#398). change-times.txt gives
+# it more than 5 minutes.
+# Madrid Atocha, the Cercanías station beside the high-speed one
+spain-cercanias;18000;merge;spain:60000
+
+## Greece: one station under two IDs, one for each of the feed's two sets of trips (Hellenic Train)
+# The names differ or the places lie up to 2 km apart, so they were not merged, and one of the two had trains only on the
+# days of its set: a start there reached nothing. The twins have the same trains at the same minutes. The place that
+# stays is the one OSM has too (Alexandroupoli, Aigio, Piraeus).
+# Alexandroupoli, Aigio, Piraeus, Palaiofarsalos, Acharnes Railway Center (SKA), Agios Georgios
+greece;7300264;merge;greece:6928c3c150ab5bc72b39cfb4
+greece;7301175;merge;greece:6928c3c150ab5bc72b39ceef
+greece;7300408;merge;greece:6928c3c150ab5bc72b39cee6
+greece;7300050;merge;greece:6928c3c150ab5bc72b39cf44
+greece;7302012;merge;greece:6928c3c150ab5bc72b39d077
+greece;7330005;merge;greece:6928c3c150ab5bc72b39cfeb
+# Agioi Anargyroi, Pyrgos Vasilissis, Acharnes
+greece;7320107;merge;greece:6928c3c150ab5bc72b39cee5
+greece;7320108;merge;greece:6928c3c150ab5bc72b39cee3
+greece;7300124;merge;greece:6928c3c150ab5bc72b39d06b
+# Rodopoli (the first ID lies 9 km west of it, near Kastanoussa), Neo Petritsi, Skotoussa
+greece;7300047;merge;greece:6928c3c050ab5bc72b39ce47
+greece;7300730;merge;greece:6928c3c050ab5bc72b39ce4d
+greece;7300744;merge;greece:6928c3c050ab5bc72b39ce55
 
 ## China: stations of new lines, 3 to 165 km from their place
 # The feed puts them on a neighbour or spreads them evenly between two known stations. The places are those of the

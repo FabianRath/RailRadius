@@ -1,0 +1,4 @@
+stop_id,stop_name,stop_lat,stop_lon,parent_station,stop_timezone
+WA,Clock Start,52.0000,10.0000,,Europe/Berlin
+WB,Clock Wrong,52.3000,10.0000,,Europe/Helsinki
+WC,Clock End,52.4000,10.0000,,Europe/Berlin

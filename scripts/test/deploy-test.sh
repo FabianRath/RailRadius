@@ -144,6 +144,15 @@ sums_match
 # The server builds a newer store every week, so the one here goes along only when it is named
 run store > /dev/null
 [[ $(uploaded) == "SHA256SUMS gtfs-store.bin " ]] || fail "store deploy uploaded: $(uploaded)"
+# The table of old station IDs belongs to the store: it goes with it, and with nothing else
+echo 'old:a	new:a' > "$repo/backend/data/moved-stations.tsv"
+run store > /dev/null
+[[ $(uploaded) == "SHA256SUMS gtfs-store.bin moved-stations.tsv " ]] || fail "store deploy left the table: $(uploaded)"
+sums_match
+run data > /dev/null
+[[ $(uploaded) == "$expected" ]] || fail "data deploy without a store took its table along: $(uploaded)"
+rm "$repo/backend/data/moved-stations.tsv"
+grep -q "won't work" <<< "$(run store)" || fail "no word of a missing table of moved stations"
 data_set planet.rail.osm.pbf europe.rail.osm.pbf
 run data > /dev/null || fail "refused the world's rail tiles"
 
@@ -249,6 +258,7 @@ echo old > "$fs/usr/local/sbin/railradius-refresh"
 rm "$fs/opt/railradius/crash-mail.sh"
 report=$(run status) || fail "status failed"
 grep -qx 'deploy: gtfs-store.bin: same' <<< "$report" || fail "status: store not the same: $report"
+[[ $report != *moved-stations.tsv* || $report == *'moved-stations.tsv: same'* ]] || fail "status: no table on either side: $report"
 grep -qx 'deploy: base-tiles.pmtiles: same' <<< "$report" || fail "status: base map not the same: $report"
 grep -qx 'deploy: rail-tracks.bin: same' <<< "$report" || fail "status: tracks not the same: $report"
 grep -qx 'deploy: rail-tiles.pmtiles: DIFFERS' <<< "$report" || fail "status missed the tiles' build: $report"

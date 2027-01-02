@@ -19,8 +19,10 @@ import java.util.Set;
  * The places where a feed ends a train in the middle of its line and lets it go on as another trip, from
  * {@code through-places.txt} (#396), as Sydney's feed does at Central. Passengers stay on board there, so the two trips
  * are paired as by an in-seat transfer ({@link SeatTransfers}). By block, the next trip is the vehicle's next one
- * ({@code block_id}); by line, in a feed without blocks, one of the same line and operator. Either way it leaves soon,
- * and not back the way the train came.
+ * ({@code block_id}); by line, in a feed without blocks, one of the same line and operator; by train, one of the same
+ * name whoever runs it, such as the Glacier Express. Each leaves soon, and not back the way the train came. Where the
+ * two trips meet between two stations, each ending at its own, the file names both ({@link NextStation}), and
+ * {@link ThroughTrainLinks} joins the trips of one train number.
  */
 @Slf4j
 final class ThroughPlaces {
@@ -30,12 +32,17 @@ final class ThroughPlaces {
     private static final String LINE_SEPARATOR = ",";
     private static final String BY_BLOCK = "block";
     private static final String BY_LINE = "line";
-    // Sydney's go on within 7 min, Hamburg's after 2 and the Swiss lines' within 3
+    private static final String BY_TRAIN = "train";
+    private static final String BY_NEXT_STATION = "next";
+    // Sydney's go on within 7 min, Hamburg's after 2 and most Swiss lines' within 3, the others by their line's wait
     private static final int MAX_BLOCK_WAIT_MINUTES = 10;
     private static final int MAX_LINE_WAIT_MINUTES = 3;
 
     /** {@code stop} is the feed's parent_station, else its stop_id. */
-    private record Place(String stop, boolean byBlock, Set<String> lines) {}
+    private record Place(String stop, String how, Set<String> lines, int maxWaitMinutes) {}
+
+    /** Two stations next to each other, by the ID of a stop: one train's trips end at one and go on from the other. */
+    record NextStation(String stopId, String nextStopId) {}
 
     /** A trip by its raw ID, with its first and last two places. */
     private record Ends(String tripId, String first, String second, int departureSeconds, String beforeLast,
@@ -43,7 +50,11 @@ final class ThroughPlaces {
 
         /** What a trip has to share with this one to be the same train going on; null if nothing can be. */
         private Object goesOnBy(Place place) {
-            return place.byBlock() ? blockId : Arrays.asList(route.name(), route.longName(), route.agencyId());
+            return switch (place.how()) {
+                case BY_BLOCK -> blockId;
+                case BY_LINE -> Arrays.asList(route.name(), route.longName(), route.agencyId());
+                default -> Arrays.asList(route.name(), route.longName());
+            };
         }
     }
 
@@ -64,16 +75,31 @@ final class ThroughPlaces {
 
     // By source
     private final Map<String, List<Place>> places = new HashMap<>();
+    private final List<NextStation> nextStations = new ArrayList<>();
 
     ThroughPlaces() {
         for (String line : ResourceLines.read(RESOURCE)) {
             String[] fields = line.split(SEPARATOR, -1);
-            if (fields.length != 4 || !(fields[2].equals(BY_BLOCK) || fields[2].equals(BY_LINE))) {
+            String how = fields.length < 4 ? "" : fields[2];
+            if (how.equals(BY_NEXT_STATION) && fields.length == 4) {
+                nextStations.add(new NextStation(StopIds.of(fields[0], fields[1]), fields[3]));
+            } else if (how.equals(BY_BLOCK) && fields.length == 4) {
+                addPlace(fields, MAX_BLOCK_WAIT_MINUTES);
+            } else if ((how.equals(BY_LINE) || how.equals(BY_TRAIN)) && fields.length <= 5) {
+                addPlace(fields, fields.length == 5 ? Integer.parseInt(fields[4]) : MAX_LINE_WAIT_MINUTES);
+            } else {
                 throw new IllegalStateException("Bad line in through-places.txt: " + line);
             }
-            places.computeIfAbsent(fields[0], k -> new ArrayList<>()).add(
-                    new Place(fields[1], fields[2].equals(BY_BLOCK), Set.of(fields[3].split(LINE_SEPARATOR))));
         }
+    }
+
+    private void addPlace(String[] fields, int maxWaitMinutes) {
+        places.computeIfAbsent(fields[0], k -> new ArrayList<>()).add(new Place(fields[1], fields[2],
+                Set.of(fields[3].split(LINE_SEPARATOR)), maxWaitMinutes));
+    }
+
+    List<NextStation> nextStations() {
+        return nextStations;
     }
 
     /** The pairs of the feed's trips of which the first goes on as the second at a listed place. */
@@ -103,8 +129,7 @@ final class ThroughPlaces {
                         leaving.computeIfAbsent(ends.goesOnBy(place), k -> new ArrayList<>()).add(ends);
                     }
                 }, (tripId, stopId) -> {});
-        int maxWaitSeconds = (place.byBlock() ? MAX_BLOCK_WAIT_MINUTES : MAX_LINE_WAIT_MINUTES)
-                * GtfsTime.SECONDS_PER_MINUTE;
+        int maxWaitSeconds = place.maxWaitMinutes() * GtfsTime.SECONDS_PER_MINUTE;
         List<SeatTransfers.Pair> pairs = new ArrayList<>();
         for (Ends first : arriving) {
             // All that fit, not only the first to leave: a train may divide here and go on as both

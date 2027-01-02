@@ -15,6 +15,7 @@ const OVERRIDE_RESULTS = {
     checked: () => 'checked, left as it is',
     merge: override => `merged into ${override.mergedInto}`,
     english: () => 'English name corrected',
+    clock: () => 'time zone corrected',
 };
 
 const refreshButton = document.getElementById('sanityRefresh');

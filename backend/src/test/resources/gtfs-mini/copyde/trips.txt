@@ -1,0 +1,11 @@
+route_id,service_id,trip_id,trip_short_name,trip_headsign
+E,ALL,DT1,EC 10,Brussels
+E,ALL,DT2,EC 20,Liege
+E,ALL,DT3,EC 30,Liege
+E,ALL,DT4,EC 40,Brussels
+E,ALL,DT5,EC 407,Aachen
+E,ALL,DT6,EC 60,Liege
+E,ALL,DT7,EC 70,Brussels
+E,ALL,DT8,,Brussels
+E,ALL,DT9,EC 999,Brussels
+E,ALL,DT10,EC 110,Liege

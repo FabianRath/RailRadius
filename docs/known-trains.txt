@@ -36,6 +36,16 @@ Milano Centrale = 45.4871 9.2048
 Paris Gare de Lyon = 48.8449 2.3735
 Brig = 46.3189 7.9882
 Zermatt = 46.0246 7.7481
+Gornergrat = 45.9833 7.7822
+Arth-Goldau = 47.0490 8.5494
+Rigi Kulm = 47.0552 8.4852
+Alpnachstad = 46.9550 8.2778
+Brienz = 46.7548 8.0389
+Locarno = 46.1724 8.8014
+Montreux = 46.4359 6.9104
+Interlaken Ost = 46.6911 7.8703
+Biel/Bienne = 47.1329 7.2429
+La Chaux-de-Fonds = 47.0984 6.8260
 Chur = 46.8534 9.5285
 St. Moritz = 46.4978 9.8452
 Tirano = 46.2152 10.1668
@@ -49,6 +59,8 @@ Wien Westbf = 48.1976 16.3371
 Frankfurt (Main) Hbf = 50.1071 8.6638
 Budapest-Keleti = 47.5004 19.0851
 Praha hl.n. = 50.0831 14.4360
+Čáslav = 49.9154 15.3946
+Třemošnice = 49.8722 15.5758
 Bratislava hl.st. = 48.1589 17.1065
 Warszawa Centralna = 52.2289 21.0032
 Venezia S. Lucia = 45.4414 12.3205
@@ -68,6 +80,8 @@ Westerland (Sylt) = 54.9069 8.3106
 Frankfurt Flughafen Fernbf = 50.0528 8.5700
 Stuttgart Hbf = 48.7841 9.1816
 Nürnberg Hbf = 49.4456 11.0830
+Koblenz Hbf = 50.3509 7.5883
+Flughafen München = 48.3538 11.7861
 Leipzig Hbf = 51.3452 12.3820
 Freiburg Hbf = 47.9977 7.8416
 Amsterdam Centraal = 52.3792 4.8994
@@ -131,9 +145,27 @@ Madrid Atocha = 40.4060 -3.6898
 Sevilla Santa Justa = 37.3919 -5.9753
 Málaga María Zambrano = 36.7118 -4.4321
 Madrid Chamartín = 40.4722 -3.6824
+Cercedilla = 40.7376 -4.0663
+El Escorial = 40.5854 -4.1324
+Zafra = 38.4139 -6.4052
 València Joaquín Sorolla = 39.4580 -0.3818
 A Coruña = 43.3497 -8.4156
 Bilbao Abando = 43.2597 -2.9275
+Soria = 41.7548 -2.4765
+Jaén = 37.7798 -3.7908
+Córdoba = 37.8883 -4.7895
+Zaragoza Delicias = 41.6587 -0.9113
+Teruel = 40.3410 -1.1103
+Xàtiva = 38.9921 -0.5245
+Alcoi = 38.7093 -0.4702
+Antequera Santa Ana = 37.0699 -4.7190
+Algeciras = 36.1268 -5.4511
+Granada = 37.1840 -3.6092
+Almería = 36.8350 -2.4555
+Murcia del Carmen = 37.9748 -1.1315
+Lorca Sutullena = 37.6721 -1.6962
+Reus = 41.1605 1.1001
+Montblanc = 41.3766 1.1655
 València Nord = 39.4667 -0.3773
 Lisboa Oriente = 38.7678 -9.0990
 Porto Campanhã = 41.1488 -8.5849
@@ -188,6 +220,10 @@ Skopje = 41.9907 21.4460
 Bitola = 41.0201 21.3428
 Athína = 37.9929 23.7201
 Thessaloníki = 40.6445 22.9291
+Alexandroupoli = 40.8452 25.8788
+Piraeus = 37.9491 23.6437 within 700 m
+Seattle = 47.5984 -122.3303
+Portland, Oregon = 45.5287 -122.6768
 București Nord = 44.4468 26.0744
 Brașov = 45.6615 25.6137
 Cluj-Napoca = 46.7849 23.5865
@@ -212,6 +248,10 @@ Kyiv = 50.4404 30.4890
 Lviv = 49.8397 23.9922
 Tokyo = 35.6812 139.7671
 Shin-Osaka = 34.7336 135.5000
+Yodoyabashi = 34.6925 135.5013
+Kyoto Sanjo = 35.0090 135.7723
+Kochi = 33.5672 133.5437
+Nahari = 33.4251 134.0181
 Hakata = 33.5898 130.4207
 Shin-Hakodate-Hokuto = 41.9047 140.6484
 Gotanda = 35.6262 139.7236
@@ -288,6 +328,11 @@ Basel SBB - Milano Centrale: at most 4:40, at least 2 a day | EC, sbb.ch
 Zürich HB - Paris Gare de Lyon: at most 4:20, at least 4 a day | TGV Lyria, tgv-lyria.com
 Genève - Paris Gare de Lyon: at most 3:35, at least 5 a day | TGV Lyria, tgv-lyria.com
 Brig - Zermatt: at most 1:50, at least 14 a day | Matterhorn Gotthard Bahn, mgbahn.ch
+Zermatt - Gornergrat: at most 0:50, at least 16 a day | Gornergrat Bahn, gornergrat.ch
+Arth-Goldau - Rigi Kulm: at most 1:00, at least 5 a day | Rigi Bahnen, rigi.ch
+Montreux - Interlaken Ost: at most 3:30, at least 3 a day | GoldenPass Express, changes its gauge at Zweisimmen, mob.ch
+St. Moritz - Zermatt: at most 8:50, on 5 days a week | Glacier Express, not from mid October to early December, glacierexpress.ch
+Biel/Bienne - La Chaux-de-Fonds: at most 0:55, at least 22 a day | RE and R 41, cut by the feed at Sonceboz, sbb.ch
 Chur - St. Moritz: at most 2:15, at least 12 a day | RhB Albula line, rhb.ch
 St. Moritz - Tirano: at most 2:50, at least 6 a day | RhB Bernina line, rhb.ch
 
@@ -324,6 +369,8 @@ Hamburg-Altona - Westerland (Sylt): at most 3:40, at least 9 a day | RE 6, nah.s
 Köln Hbf - Frankfurt Flughafen Fernbf: at most 1:10, at least 18 a day | ICE, bahn.de
 Frankfurt (Main) Hbf - Stuttgart Hbf: at most 1:45, at least 12 a day | ICE, bahn.de
 Nürnberg Hbf - München Hbf: at most 1:20, at least 30 a day | ICE, bahn.de
+Nürnberg Hbf > Flughafen München: at most 3:00, at least 5 a day | RE22, another number from Regensburg on, bahn.de
+Koblenz Hbf - Luxembourg: at most 2:45, at least 7 a day | RE11, every hour or two, cfl.lu
 Leipzig Hbf - Dresden Hbf: at most 1:25, at least 20 a day | ICE/IC/RE 50, bahn.de
 Freiburg Hbf - Basel SBB: at most 0:55, at least 20 a day | ICE, bahn.de
 Berlin Hbf - Praha hl.n.: at most 4:45, at least 6 a day | EC, cd.cz
@@ -386,7 +433,8 @@ Bruxelles-Midi - Antwerpen-Centraal: at most 0:58, at least 40 a day | IC, belgi
 Bruxelles-Midi - Liège-Guillemins: at most 1:10, at least 22 a day | IC, belgiantrain.be
 Bruxelles-Midi - Oostende: at most 1:25, at least 18 a day | IC, belgiantrain.be
 Bruxelles-Midi - Luxembourg: at most 3:35, at least 9 a day | IC, belgiantrain.be
-Bruxelles-Midi - Praha hl.n.: at most 17:00, on 3 days a week | European Sleeper, europeansleeper.eu
+Bruxelles-Midi > Praha hl.n.: at most 19:00, on 3 days a week | European Sleeper, europeansleeper.eu; the other way it leaves from Praha-Holešovice until 1 April 2027
+Praha hl.n. > Bruxelles-Midi: at most 17:00, on 3 days a week, paused until 2027-04-02 | European Sleeper, from Praha-Holešovice until 1 April 2027, europeansleeper.eu/disruptions
 
 # Italy
 Milano Centrale - Roma Termini: at most 3:25, at least 28 a day | Frecciarossa, trenitalia.com
@@ -410,7 +458,22 @@ Madrid Atocha - Málaga María Zambrano: at most 3:10, at least 8 a day | AVE, r
 Madrid Chamartín - València Joaquín Sorolla: at most 2:15, at least 10 a day | AVE, renfe.com
 Madrid Chamartín - A Coruña: at most 4:30, at least 3 a day | AVE, renfe.com
 Madrid Chamartín - Bilbao Abando: at most 5:30, at least 2 a day | Alvia, renfe.com
+Madrid Atocha - Cercedilla: at most 1:30, at least 12 a day | C8b, hourly, renfe.com
+Madrid Atocha - El Escorial: at most 1:20, at least 13 a day | C8a, hourly, and C10, renfe.com
+El Escorial > Madrid Atocha: leaves 6:15 to 6:30, arrives 7:20 to 7:45, on 5 days a week | 21002, 06:23-07:31, goes on from Chamartín as C10, Renfe's planner, 12 January 2027
+Zafra - Sevilla Santa Justa: at least 2:20 | the trains take 2:31 and more, Renfe's direct bus 2:14, renfe.com
 Barcelona Sants - València Nord: at most 3:45, at least 6 a day | Euromed, renfe.com
+# Closed for works, by bus until then: the day is when the line is said to open, else a guess. Once one fails, look whether
+# its trains run again and take the line's hops out of not-rail.txt
+Madrid Chamartín - Soria: at most 3:20, paused until 2027-12-01 | Regional, renfe.com
+Zaragoza Delicias - Teruel: at most 3:00, at least 2 a day, paused until 2027-04-01 | Regional, renfe.com
+Xàtiva - Alcoi: at most 1:50, at least 2 a day, paused until 2027-10-01 | Regional, renfe.com
+Córdoba - Jaén: at most 2:05, at least 2 a day, paused until 2027-12-01 | Media Distancia, renfe.com
+Madrid Chamartín - Jaén: at most 4:30, at least 2 a day, paused until 2027-10-01 | Media Distancia, renfe.com
+Antequera Santa Ana - Algeciras: at most 3:30, at least 2 a day, paused until 2027-12-01 | Media Distancia, renfe.com
+Granada - Almería: at most 3:10, at least 2 a day, paused until 2027-10-01 | Media Distancia, renfe.com
+Reus - Montblanc: at most 0:50, at least 2 a day, paused until 2027-04-01 | R14, rodalies.gencat.cat
+Murcia del Carmen - Lorca Sutullena: at most 1:10, at least 8 a day, paused until 2027-12-01 | C2, renfe.com
 Lisboa Oriente - Porto Campanhã: at most 3:05, at least 14 a day | Alfa Pendular/IC, cp.pt
 Lisboa Oriente - Faro: at most 3:40, at least 4 a day | Alfa Pendular/IC, cp.pt
 
@@ -436,6 +499,7 @@ Helsinki - Oulu: at most 7:10, at least 7 a day | VR, vr.fi
 Helsinki - Rovaniemi: at most 12:30, at least 2 a day | VR, vr.fi
 
 # Czechia, Slovakia, Hungary, Poland
+Čáslav - Třemošnice: at most 0:45, at least 7 a day | S27, 11 each way on a working day, cd.cz line 236
 Praha hl.n. - Brno hl.n.: at most 2:55, at least 25 a day | cd.cz
 Praha hl.n. - Ostrava hl.n.: at most 3:50, at least 18 a day | cd.cz
 Praha hl.n. - Bratislava hl.st.: at most 4:25, at least 6 a day | cd.cz
@@ -492,6 +556,8 @@ Kyiv - Lviv: at most 8:30, at least 6 a day | uz.gov.ua
 
 # Outside Europe
 Tokyo - Shin-Osaka: at most 2:40, at least 80 a day | Tokaido Shinkansen, global.jr-central.co.jp
+Yodoyabashi - Kyoto Sanjo: at most 1:10, at least 40 a day | Keihan Main Line, keihan.co.jp, timetable of 24 August 2026
+Kochi - Nahari: at most 2:15 | through trains of the Gomen-Nahari Line, tosakuro.com
 Tokyo - Hakata: at most 5:20, at least 20 a day | Tokaido-Sanyo Shinkansen, global.jr-central.co.jp
 Tokyo - Shin-Hakodate-Hokuto: at most 4:40, at least 8 a day | Hayabusa, jreast.co.jp
 Gotanda - Shinagawa: at most 0:09, at least 160 a day | Yamanote past Osaki, where the feed ends each lap, timetables.jreast.co.jp
@@ -499,6 +565,7 @@ New York Penn - Washington Union: at most 3:45, at least 18 a day | Amtrak, amtr
 New York Penn - Boston South: at most 4:40, at least 10 a day | Amtrak, amtrak.com
 New York Penn - Chicago Union: at most 21:30, at least 1 a day | Lake Shore Limited, amtrak.com
 Chicago Union - Los Angeles Union: at most 45:00, at least 1 a day | Southwest Chief, amtrak.com
+Seattle - Portland, Oregon: at most 3:45, at least 4 a day | Cascades and Coast Starlight, 3 h 25 min, amtrak.com
 Toronto Union - Montréal Central: at most 6:15, at least 4 a day | VIA, viarail.ca
 Toronto Union - Ottawa: at most 5:30, at least 5 a day | VIA, viarail.ca
 San Francisco 4th & King - San Jose Diridon: at most 1:35, at least 40 a day | Caltrain, caltrain.com
@@ -516,6 +583,7 @@ Tbilisi - Batumi: at most 5:50, at least 2 a day | railway.ge
 
 # Times of the day, in timetables read on 2026-12-24. Most are from Britain, Ireland, Portugal, Finland, the Baltic
 # countries, Greece and Turkey: their times are moved onto Central European Time at the load
+Berlin Hbf > Wien Hbf: leaves 19:55 to 20:35, arrives 7:10 to 7:50 | NJ 457, 20:13-7:29, two hours in Břeclav, DB's board valid from 13 Dec 2026
 London Euston > Edinburgh: leaves 10:20 to 10:55, arrives 16:00 to 16:35, on 5 days a week | 10:38-16:18, Avanti PDF 11-15 Jan 2027
 Edinburgh > London Euston: leaves 12:35 to 13:10, arrives 18:20 to 18:55, on 5 days a week | 12:52-18:39, Avanti PDF 11-15 Jan 2027
 London Euston > Blackpool North: leaves 17:20 to 17:55, arrives 20:20 to 20:55, on 5 days a week | 17:36-20:36, Avanti PDF 11-15 Jan 2027
@@ -536,7 +604,7 @@ Dublin Heuston > Westport: leaves 12:30 to 13:00, arrives 15:40 to 16:15, on 5 d
 Westport > Dublin Heuston: leaves 12:55 to 13:25, arrives 16:10 to 16:45, on 5 days a week | 13:10-16:27, Irish Rail PDF 10, Dec 2026
 Dublin Connolly > Belfast Grand Central: leaves 20:30 to 21:05, arrives 22:40 to 23:20 | last, 20:50-22:58, Irish Rail PDF 09, Dec 2026
 Belfast Grand Central > Dublin Connolly: leaves 20:45 to 21:15, arrives 22:55 to 23:30, on 5 days a week | last, 21:00-23:13, Irish Rail PDF 09, Dec 2026
-Porto Campanhã > Vigo-Guixar: leaves 7:55 to 8:25, arrives 11:25 to 12:00 | 08:10-11:44 Spanish time, CP PDF Lisboa-Norte, Dec 2026
+Porto Campanhã > Vigo-Guixar: leaves 7:55 to 8:25, arrives 11:25 to 12:00, paused until 2027-04-08 | 08:10-11:44 Spanish time, by bus from Valença until 7 April 2027, CP PDF Lisboa-Norte, Dec 2026
 Lisboa Oriente > Faro: leaves 9:45 to 10:20, arrives 13:10 to 13:50 | IC 570, 10:02-13:31, CP PDF Sul, Dec 2026
 Porto Campanhã > Faro: leaves 5:15 to 5:50, arrives 11:10 to 11:45 | AP 180, 05:31-11:27, CP PDF Sul, Dec 2026
 Faro > Porto Campanhã: leaves 6:45 to 7:15, arrives 12:40 to 13:20 | AP 182, 07:00-12:59, CP PDF Sul, Dec 2026
@@ -576,6 +644,8 @@ Paris Est: one station
 Marseille St-Charles: one station
 Milano Centrale: one station
 Roma Termini: one station
+Alexandroupoli: one station | only the port's is served, hellenictrain.gr, timetable Alexandroupoli - Ormenio
+Piraeus: one station | hellenictrain.gr
 Barcelona Sants: one station
 Amsterdam Centraal: one station
 Bruxelles-Midi: one station
@@ -590,6 +660,16 @@ New York Penn: one station
 Graz Hbf: one station
 Ostrava hl.n.: one station | its uhelné nádraží is a part of it, for the trains towards Frýdlant
 Budapest-Nyugati: one station
+
+# A mountain or narrow-gauge line that starts beside the station, under another name in the feed
+Zermatt: one station | the Gornergrat Bahn starts across the square, gornergrat.ch
+Arth-Goldau: one station | the Rigi Bahn starts above the tracks, rigi.ch
+Alpnachstad: one station | the Pilatus Bahn starts across the road, pilatus.ch
+Brienz: one station | the Brienz Rothorn Bahn starts across the square, brienz-rothorn-bahn.ch
+Locarno: one station | the Centovalli line's platforms lie under the square in front, centovalli.ch
+Čáslav: one station | the line to Třemošnice starts on the other side of the tracks, cd.cz line 236
+
+Madrid Atocha: one station | Cercanías and high-speed trains in one building, adif.es
 
 # Where a cross-border operator's feed has the station too
 London St Pancras: one station
@@ -617,6 +697,7 @@ Bahn-2000-Strecke: not a station
 Helsinki Kivihaka: not a station
 Kytömaa: not a station
 Emmerich(Gr): not a station
+Zakupy: not a station | the German feed's copy of Zákupy, cd.cz line 086
 Lagan Junction: not a station
 
 Helsinki: 90 to 200 direct stations | VR serves about 200 stations in all, vr.fi

@@ -25,6 +25,14 @@ germany;agency;Regionalbuslinien
 # Weimar's town buses: 8 of the 263 trips of line 5 have type 100, the rest and every other line type 3
 germany;agency;Stadtwirtschaft Weimar GmbH (SWG)
 
+## Czech trains in the German feed
+# The agency "CD" (routes "CD 076" and so on, numbers of the feed's own such as 1500004): trains in Czechia and over its
+# borders, without their name and older than in the Czech feed, which has every one of them that runs. The feed of 19
+# December 2026 also runs summer weekend trains and trains of a single day (Mladá Boleslav - Mšeno 16:37, Liberec -
+# Křižany 11:38) every day in winter. Checked against Správa železnic's timetables of 2027 (cd.cz, lines 040, 044, 076,
+# 081, 083 and 086) and the Czech feed's calendar
+germany;agency;CD
+
 ## Coaches that SNCF files under its train routes
 # SNCF's coach stops are StopPoints "OCECar TER-<UIC>" and, for Intercités and TGV, "OCECar à réservation-<UIC>"
 # (train ones "OCETrain TER-"); 2,298 trips of rail routes in the feed of 2026-12-23 call only at coach stops, none
@@ -55,11 +63,225 @@ norway;stop-type;700
 # feed's parts of them start: only from there are the two one train
 austria;stop;at:44:99981:0:1
 
+## Spain: closed lines where Renfe files its replacement buses as its trains
+# The feed gives the buses (and the taxis to small stops) route_type 2 and the train's number, often twice: the direct
+# bus as 13001 and the one that stops everywhere as 35001. Each pair below is a hop of a trip within a closed section,
+# the direct buses' too; a hop that trains use as well stays. From the feed of 2 January 2027, sources read that day.
+# When a line opens again, take its lines out: docs/known-trains.txt has a train of each that fails from then on.
+# Guadalajara – Soria and – Zaragoza, since April 2025, no date for the reopening. Renfe takes passengers to Guadalajara
+# by Cercanías, hence Madrid's hops. fcmaf.es/Media-Distancia/Horarios/Madrid-Soria.pdf and Madrid_Siguenza.pdf (Renfe's
+# timetables of 13 December 2026, the trains' column is headed "Bus"), nuevaalcarria.com
+spain;edge;04040|70607
+spain;edge;04040|70700
+spain;edge;04040|70706
+spain;edge;17000|70103
+spain;edge;17000|70200
+spain;edge;17000|82100
+spain;edge;18002|70103
+spain;edge;70103|70200
+spain;edge;70200|70202
+spain;edge;70200|70207
+spain;edge;70200|70209
+spain;edge;70200|70302
+spain;edge;70202|70204
+spain;edge;70204|70207
+spain;edge;70207|70208
+spain;edge;70208|70209
+spain;edge;70209|70210
+spain;edge;70209|70302
+spain;edge;70210|70300
+spain;edge;70210|70302
+spain;edge;70300|70302
+spain;edge;70300|70400
+spain;edge;70300|70401
+spain;edge;70302|70400
+spain;edge;70302|70401
+spain;edge;70302|84101
+spain;edge;70400|70401
+spain;edge;70400|84101
+spain;edge;70401|70403
+spain;edge;70403|70404
+spain;edge;70403|70500
+spain;edge;70404|70405
+spain;edge;70404|70500
+spain;edge;70405|70500
+spain;edge;70500|70501
+spain;edge;70500|70600
+spain;edge;70501|70502
+spain;edge;70502|70503
+spain;edge;70502|70504
+spain;edge;70503|70504
+spain;edge;70504|70505
+spain;edge;70504|70600
+spain;edge;70505|70600
+spain;edge;70600|70603
+spain;edge;70600|70700
+spain;edge;70602|70603
+spain;edge;70602|70604
+spain;edge;70604|70605
+spain;edge;70605|70606
+spain;edge;70606|70607
+spain;edge;70607|70700
+spain;edge;70700|70701
+spain;edge;70701|70702
+spain;edge;70702|70703
+spain;edge;70703|70704
+spain;edge;70703|70706
+spain;edge;70704|70705
+spain;edge;70705|70706
+spain;edge;70706|70800
+spain;edge;70706|70801
+spain;edge;82100|84104
+spain;edge;84101|84103
+spain;edge;84103|84104
+# Guillarei – O Porriño – Redondela, by bus for about a year from 7 April 2026: the trains Ourense – Vigo-Guixar end at
+# Guillarei. Its hop Redondela – Vigo-Guixar has trains too and stays. Renfe (March 2026), and its list of 11 November
+# 2026, which notes "Bus" for 12607, 12608, 12614 and 12623
+spain;edge;22200|22201
+spain;edge;22201|22300
+# Zafra – Sevilla, the direct buses 17902 and 17907; a real train a day each way stops on the way. Renfe's timetable of 13
+# December 2026 ("por carretera") and its list
+spain;edge;40100|51003
+# Zaragoza – Teruel – Sagunt, since February 2025; the works end in January or February 2027, no date for the trains.
+# aragonplay.es, moncloa.com (21 December 2026)
+spain;edge;04040|67004
+spain;edge;04040|67007
+spain;edge;04040|67010
+spain;edge;65200|67215
+spain;edge;67004|67007
+spain;edge;67007|67009
+spain;edge;67007|67010
+spain;edge;67009|67010
+spain;edge;67010|67011
+spain;edge;67010|67013
+spain;edge;67010|67021
+spain;edge;67011|67013
+spain;edge;67013|67014
+spain;edge;67013|67017
+spain;edge;67014|67015
+spain;edge;67015|67016
+spain;edge;67016|67017
+spain;edge;67017|67018
+spain;edge;67017|67021
+spain;edge;67018|67019
+spain;edge;67019|67020
+spain;edge;67020|67021
+spain;edge;67021|67100
+spain;edge;67021|67113
+spain;edge;67100|67101
+spain;edge;67101|67113
+spain;edge;67103|67105
+spain;edge;67103|67113
+spain;edge;67105|67107
+spain;edge;67105|67113
+spain;edge;67107|67200
+spain;edge;67200|67203
+spain;edge;67200|67205
+spain;edge;67203|67205
+spain;edge;67205|67206
+spain;edge;67206|67207
+spain;edge;67206|67208
+spain;edge;67206|67215
+spain;edge;67207|67208
+spain;edge;67208|67215
+# Xàtiva – Alcoi, 24 March 2025 to September 2027. alicanteplaza.es, elperiodicodeaqui.com
+spain;edge;64100|69001
+spain;edge;64100|69002
+spain;edge;69001|69002
+spain;edge;69002|69003
+spain;edge;69002|69006
+spain;edge;69003|69004
+spain;edge;69004|69005
+spain;edge;69005|69006
+spain;edge;69006|69007
+spain;edge;69006|69008
+spain;edge;69007|69008
+spain;edge;69008|69009
+spain;edge;69008|69011
+spain;edge;69009|69010
+spain;edge;69010|69011
+# Córdoba – Jaén, since 26 January 2026, to autumn 2027. fcmaf.es/Media-Distancia/Horarios/MD_Andalucia.pdf (Renfe,
+# "hasta nuevo aviso"), cordopolis.eldiario.es
+spain;edge;03100|50400
+spain;edge;03100|50403
+spain;edge;03100|50500
+spain;edge;50400|50403
+spain;edge;50403|50407
+spain;edge;50407|50413
+spain;edge;50407|50417
+spain;edge;50407|50500
+# Almuradiel – Linares – Jaén, since 6 September 2026, for about a year. The same timetable of Renfe; the Intercity
+# Barcelona – Córdoba crosses the section too
+spain;edge;03001|03100
+spain;edge;03001|50207
+spain;edge;03001|50300
+spain;edge;03100|50207
+spain;edge;03100|50300
+spain;edge;50102|50207
+spain;edge;50102|50300
+spain;edge;50202|50207
+spain;edge;50202|50300
+spain;edge;50207|50300
+spain;edge;50300|50500
+# Linares – Moreda – Almería, since 6 September 2026, to summer 2027 at the earliest. lavozdealmeria.com (names 35276
+# and 35279 as buses), lacronicadelparque.com
+spain;edge;50300|56004
+spain;edge;56004|56009
+spain;edge;56009|56100
+spain;edge;56100|56200
+spain;edge;56200|56312
+# Huércal – Almería, since 19 June 2026, "hasta nuevo aviso". The same timetable of Renfe, lavozdealmeria.com
+spain;edge;56310|56312
+# Antequera – Algeciras, since 16 March 2026, to autumn 2027. The same timetable of Renfe, 8directo.com
+spain;edge;02003|55007
+spain;edge;54400|55001
+spain;edge;55001|55003
+spain;edge;55003|55005
+spain;edge;55005|55007
+spain;edge;55007|55008
+spain;edge;55007|55018
+spain;edge;55008|55010
+spain;edge;55010|55011
+spain;edge;55011|55012
+spain;edge;55012|55013
+spain;edge;55013|55014
+spain;edge;55014|55015
+spain;edge;55015|55017
+spain;edge;55017|55018
+spain;edge;55018|55019
+spain;edge;55018|55020
+spain;edge;55019|55020
+# Jabugo – Zafra, since 15 May 2026, "hasta nuevo aviso". The same timetable of Renfe
+spain;edge;40100|42005
+spain;edge;42005|42006
+spain;edge;42006|42008
+# Vigo – Valença, 6 April 2026 to 7 April 2027. CP's notice in eco.sapo.pt
+spain;edge;22308|22402
+# La Plana-Picamoixons – Les Borges Blanques, since the theft of cables of 21 July 2026, no date.
+# rodalies.gencat.cat (notice and timetable R13 R14)
+spain;edge;73003|73004
+spain;edge;73003|73005
+spain;edge;73004|73005
+spain;edge;73005|73006
+spain;edge;73006|73007
+spain;edge;73007|73008
+spain;edge;73008|73009
+spain;edge;73008|73100
+spain;edge;73009|73010
+spain;edge;73010|73100
+# Murcia – Lorca – Águilas, since 1 October 2021, to autumn 2027. orm.es, murciaplaza.com
+spain;edge;06002|06003
+spain;edge;06002|61200
+spain;edge;06003|06006
+spain;edge;06006|07004
+spain;edge;06006|61200
+# La Asunción – León, where the narrow gauge ended until 2011. diariodeleon.es, heraldodeleon.es (14 December 2026)
+spain;edge;05778|05803
+
 # Generated by node scripts/not-rail-stops/generate.mjs japan from OSM of 2026-12-12 (#244): edit its
 # exceptions in scripts/not-rail-stops/feeds.mjs and run it again rather than editing the rules here.
 ## Japan: stations of metros, trams, monorails and people movers
 # On OSM subway, tram, monorail, light rail or funicular routes only, or marked as a metro's by the feed's name
-japan;stop;2871
 japan;stop;5177
 japan;stop;5178
 japan;stop;5179
@@ -181,7 +403,6 @@ japan;stop;5494
 japan;stop;5496
 japan;stop;5497
 japan;stop;5781
-japan;stop;5828
 japan;stop;5939
 japan;stop;5940
 japan;stop;5941
@@ -415,7 +636,6 @@ japan;stop;7975
 japan;stop;7976
 japan;stop;7977
 japan;stop;7978
-japan;stop;7988
 japan;stop;8101
 japan;stop;8140
 japan;stop;8141
@@ -757,7 +977,6 @@ japan;stop;9776
 japan;stop;9778
 japan;stop;9779
 japan;stop;9780
-japan;stop;9781
 japan;stop;9782
 japan;stop;9783
 japan;stop;9785
@@ -779,7 +998,6 @@ japan;stop;9801
 japan;stop;9803
 japan;stop;9804
 japan;stop;9805
-japan;stop;9806
 japan;stop;9807
 japan;stop;9808
 japan;stop;9809
@@ -892,8 +1110,6 @@ japan;stop;9947
 japan;stop;9948
 japan;stop;9949
 japan;stop;9950
-japan;stop;9967
-japan;stop;10118
 japan;stop;10182
 japan;stop;10183
 japan;stop;10184
@@ -1481,6 +1697,8 @@ japan;stop;11315
 japan;stop;11352
 ## Japan: metro hops between two rail stations
 # Consecutive on an OSM metro route, on no train route together, or picked by hand
+# 錦糸町 – 押上
+japan;edge;1621|5828
 # 恵比寿 – 中目黒
 japan;edge;2013|5432
 # 九条(大阪府) – 弁天町
@@ -1497,6 +1715,8 @@ japan;edge;10086|9784
 japan;edge;10018|2783
 # 谷上 – 新神戸
 japan;edge;10209|2816
+# 浅草 – 押上
+japan;edge;5561|5828
 # 関内 – 上大岡
 japan;edge;2029|6050
 # 新横浜 – 横浜

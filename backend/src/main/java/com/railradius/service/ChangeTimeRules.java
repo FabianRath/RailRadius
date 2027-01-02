@@ -55,7 +55,11 @@ final class ChangeTimeRules {
         switch (fields.get(0)) {
             case "feed" -> countriesBySource.put(fields.get(1), Set.of(fields.get(2).split(",")));
             case "own-trains" -> ownTrainCountries.put(fields.get(1), Set.of(fields.get(2).split(",")));
-            case "station" -> stationMinutes.put(fields.get(1), Integer.parseInt(fields.get(2)));
+            case "station" -> {
+                if (stationMinutes.put(fields.get(1), Integer.parseInt(fields.get(2))) != null) {
+                    throw new IllegalStateException("Change time of a station given twice: " + line);
+                }
+            }
             case "check-in" -> checkInMinutes.put(fields.get(1), Integer.parseInt(fields.get(2)));
             default -> throw new IllegalStateException("Invalid change time: " + line);
         }

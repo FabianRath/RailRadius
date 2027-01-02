@@ -2,4 +2,6 @@
 # app's. psi is left out on purpose (see gtfs-mini's README).
 phi
 chi
+copyde
+copybe
 testlines;KA
