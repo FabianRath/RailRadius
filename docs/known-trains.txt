@@ -386,7 +386,8 @@ Bruxelles-Midi - Antwerpen-Centraal: at most 0:58, at least 40 a day | IC, belgi
 Bruxelles-Midi - Liège-Guillemins: at most 1:10, at least 22 a day | IC, belgiantrain.be
 Bruxelles-Midi - Oostende: at most 1:25, at least 18 a day | IC, belgiantrain.be
 Bruxelles-Midi - Luxembourg: at most 3:35, at least 9 a day | IC, belgiantrain.be
-Bruxelles-Midi - Praha hl.n.: at most 17:00, on 3 days a week, paused until 2027-04-02 | European Sleeper, from Praha-Holešovice until 1 April 2027, europeansleeper.eu/disruptions
+Bruxelles-Midi > Praha hl.n.: at most 19:00, on 3 days a week | European Sleeper, europeansleeper.eu; the other way it leaves from Praha-Holešovice until 1 April 2027
+Praha hl.n. > Bruxelles-Midi: at most 17:00, on 3 days a week, paused until 2027-04-02 | European Sleeper, from Praha-Holešovice until 1 April 2027, europeansleeper.eu/disruptions
 
 # Italy
 Milano Centrale - Roma Termini: at most 3:25, at least 28 a day | Frecciarossa, trenitalia.com
