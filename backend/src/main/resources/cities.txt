@@ -105,7 +105,7 @@ station;germany:de:11000:900058101;Berlin Südkreuz
 station;germany:de:11000:900007102;Berlin Gesundbrunnen
 station;germany:de:11000:900120005;Berlin Ostbahnhof
 station;germany:de:11000:900120003;Berlin Ostkreuz
-station;germany:de:11000:900160004:1;Berlin Lichtenberg
+station;germany:de:11000:900160004;Berlin Lichtenberg
 station;germany:de:11000:900029101;Berlin Spandau
 station;germany:de:11000:900023201;Berlin Zoologischer Garten
 
@@ -736,7 +736,7 @@ station;china:LAJ;Lanzhouxi
 station;china:LZJ;Lanzhou
 
 city;leipzig;Leipzig
-station;germany:de:14713:10811::06_G;Leipzig Hbf
+station;germany:de:14713:10811::06;Leipzig Hbf
 station;germany:de:14713:10824::03;Leipzig Messe
 
 city;leiyang;Leiyang

@@ -31,7 +31,7 @@ station;germany:de:11000:900058101;Berlin Südkreuz
 station;germany:de:11000:900007102;Berlin Gesundbrunnen
 station;germany:de:11000:900120005;Berlin Ostbahnhof
 station;germany:de:11000:900120003;Berlin Ostkreuz
-station;germany:de:11000:900160004:1;Berlin Lichtenberg
+station;germany:de:11000:900160004;Berlin Lichtenberg
 station;germany:de:11000:900029101;Berlin Spandau
 station;germany:de:11000:900023201;Berlin Zoologischer Garten
 
