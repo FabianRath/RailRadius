@@ -299,7 +299,6 @@ station;netherlands:stoparea:18116;2
 station;netherlands:stoparea:18117;4
 station;netherlands:stoparea:18118;4
 station;netherlands:stoparea:18119;2
-station;netherlands:stoparea:18120;2
 station;netherlands:stoparea:18121;2
 station;netherlands:stoparea:18122;4
 station;netherlands:stoparea:18123;2
