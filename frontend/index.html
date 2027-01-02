@@ -27,6 +27,8 @@
     <link rel="modulepreload" href="js/map-stations.js">
     <link rel="modulepreload" href="js/map-journey-lines.js">
     <link rel="modulepreload" href="js/station-details.js">
+    <link rel="modulepreload" href="js/panel-history.js">
+    <link rel="modulepreload" href="js/panel-steps.js">
     <link rel="modulepreload" href="js/result-list.js">
     <link rel="modulepreload" href="js/search.js">
     <link rel="modulepreload" href="js/query-form.js">
@@ -313,6 +315,10 @@
                 <section class="journey" id="stationDetails" aria-label="Connection details"
                      data-i18n-aria-label="journey.panel" hidden>
                     <div class="journey-head">
+                        <button type="button" class="journey-back journey-to-map" id="stationDetailsMap" aria-label="Back to the map"
+                                data-i18n-aria-label="journey.mapLabel">
+                            <span data-icon="arrow-left"></span><span data-i18n="journey.map">Map</span>
+                        </button>
                         <button type="button" class="journey-back" id="stationDetailsBack" aria-label="Back to the list of stations"
                                 data-i18n-aria-label="journey.backLabel" hidden>
                             <span data-icon="arrow-left"></span><span data-i18n="journey.back">List</span>
@@ -342,6 +348,9 @@
                         <button type="button" class="result-more" id="resultListMore" hidden></button>
                     </div>
                     <div id="stationDetailsBody"></div>
+                    <button type="button" class="journey-open" id="stationDetailsPage">
+                        <span data-icon="list"></span><span data-i18n="journey.show">Show journey</span>
+                    </button>
                 </section>
             </main>
         </div>

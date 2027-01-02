@@ -121,6 +121,7 @@ test.describe('on a phone', () => {
         await page.locator('#resultsSection').tap();
 
         await expect(page.locator('#resultList')).toBeVisible();
+        await page.locator('#stationDetailsMap').tap();
         await expectFolded(page);
     });
 

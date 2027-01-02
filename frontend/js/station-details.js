@@ -1,6 +1,9 @@
 // The selected station's journey, in its own column beside the map so it never covers the route drawn on it (F22).
 // The column also holds the list of reached stations (#252, result-list.js); a station picked there, or on the map
 // while the list is open, shows a back button that returns to the list as it was left.
+// On phones (#404) the list and the journey are pages over the whole screen, which the class is-page marks; a station
+// opens as a card at the foot of the map, which shows the whole journey, and its button leads to the journey's page.
+// The class is set at any width, only the phone's styles heed it.
 import {
     changesText, countryBadgeHtml, durationText, escapeHtml, fmtGtfsClock, hasCoordinates, transferLevel,
     untimedBadgeHtml
@@ -18,6 +21,8 @@ import { t } from './i18n.js';
 import { localStationName, stationName } from './station-names.js';
 import { dismissClickHint } from './click-hint.js';
 import { trainTitle } from './train-title.js';
+import { followPanel, initPanelHistory } from './panel-history.js';
+import { VIEWS } from './panel-steps.js';
 
 const panel = document.getElementById('stationDetails');
 const eyebrow = document.getElementById('stationDetailsEyebrow');
@@ -25,9 +30,11 @@ const body = document.getElementById('stationDetailsBody');
 const list = document.getElementById('resultList');
 const backButton = document.getElementById('stationDetailsBack');
 const closeButton = document.getElementById('stationDetailsClose');
+const mapButton = document.getElementById('stationDetailsMap');
+const pageButton = document.getElementById('stationDetailsPage');
 // Where the list was scrolled to: a hidden element forgets it
 let listScrollTop = 0;
-let shownStopId = null;
+let shownStation = null;
 // The journey picked last, while it loads: closing the column, the list or a new search drops it, so a late answer
 // can't replace what the visitor has opened since
 let awaitedJourney = null;
@@ -38,6 +45,12 @@ export function initStationDetails(onListShowing) {
     beforeListShown = onListShowing;
     backButton.addEventListener('click', showStationList);
     closeButton.addEventListener('click', closeStationDetails);
+    mapButton.addEventListener('click', () => (isListShown() ? closeStationDetails() : showCard()));
+    pageButton.addEventListener('click', showJourneyPage);
+    initPanelHistory(showView);
+    // The map's credits stay above the card
+    new ResizeObserver(() => panel.parentElement.style.setProperty('--card-height', `${sheetCover()}px`))
+        .observe(panel);
     document.addEventListener('keydown', e => {
         // Not while another page is shown, whose Escape this is not
         if (e.key !== 'Escape' || document.querySelector('dialog[open]') || panel.closest('[inert]')) return;
@@ -63,34 +76,65 @@ export async function openStationDetails(journey, fitMap = false) {
 
 /**
  * Lists the journey in the journey column and draws it on the map, hiding all stations not on it. With fitMap the
- * map moves to the journey, beside the column.
+ * map moves to the journey, beside the column; above a phone's card it always does.
  */
 function showStationDetails(station, fitMap) {
     const fromList = isListShown() || !backButton.hidden;
     if (isListShown()) listScrollTop = list.scrollTop;
-    showView(t('journey.eyebrow'), t('journey.panel'), t('journey.close'), false);
+    fillColumn(t('journey.eyebrow'), t('journey.panel'), t('journey.close'), false);
     backButton.hidden = !fromList;
     body.innerHTML = stationDetailsHtml(station);
     body.scrollTop = 0;
     closeButton.focus();
     dismissClickHint();
-    shownStopId = station.stopId;
+    shownStation = station;
     const route = journeyRoute(station, stopCoordinates);
     showJourney({ ...route, stopIds: route.stopIds.map(keyOfStop) });
     markStation(keyOfStop(station.stopId));
-    if (fitMap) fitToPoints(journeyPoints(station, route), panelCover());
+    if (fitMap || sheetCover() > 0) fitToPoints(journeyPoints(station, route), panelCover());
+    followPanel(VIEWS.card);
+}
+
+/** The shown journey as a page over the whole screen of a phone. */
+function showJourneyPage() {
+    panel.classList.add('is-page');
+    body.scrollTop = 0;
+    mapButton.focus();
+    followPanel(VIEWS.journey);
+}
+
+/** From the journey's page back to the map with its card. */
+function showCard() {
+    panel.classList.remove('is-page');
+    body.scrollTop = 0;
+    pageButton.focus();
+    followPanel(VIEWS.card);
+}
+
+/** Shows what Back or Forward leads to: a view of the panel as far as its station is still known, null for none. */
+function showView(view) {
+    if (view === null) closeStationDetails();
+    else if (view === VIEWS.list) {
+        if (!isListShown()) showStationList();
+    } else if (shownStation) {
+        if (body.hidden) showStationDetails(shownStation, true);
+        if (view === VIEWS.journey) showJourneyPage();
+        else showCard();
+    }
 }
 
 /** Shows the list of reached stations in the column, scrolled to where it was left, without a journey on the map. */
 export function showStationList() {
     awaitedJourney = null;
     beforeListShown();
-    showView(t('resultList.title'), t('resultList.title'), t('resultList.close'), true);
+    fillColumn(t('resultList.title'), t('resultList.title'), t('resultList.close'), true);
     backButton.hidden = true;
     list.scrollTop = listScrollTop;
     clearJourney();
-    const shownRow = shownStopId && list.querySelector(`[data-id="${CSS.escape(keyOfStop(shownStopId))}"]`);
+    const shownRow = shownStation
+        && list.querySelector(`[data-id="${CSS.escape(keyOfStop(shownStation.stopId))}"]`);
     (shownRow || closeButton).focus({ preventScroll: true });
+    followPanel(VIEWS.list);
 }
 
 export function isListShown() {
@@ -102,12 +146,13 @@ export function isColumnShown() {
     return !panel.hidden;
 }
 
-function showView(eyebrowText, label, closeLabel, listView) {
+function fillColumn(eyebrowText, label, closeLabel, listView) {
     eyebrow.textContent = eyebrowText;
     panel.setAttribute('aria-label', label);
     closeButton.setAttribute('aria-label', closeLabel);
     list.hidden = !listView;
     body.hidden = listView;
+    panel.classList.toggle('is-page', listView);
     panel.hidden = false;
 }
 
@@ -126,12 +171,12 @@ function journeyPoints(station, route) {
     return own ? [own] : [];
 }
 
-/** How far a bottom sheet covers the map now; 0 without one, as beside the map. */
+/** How far a phone's card covers the map now; 0 without one, as beside the map. */
 export function sheetCover() {
     return panel.hidden ? 0 : panelCover().bottom ?? 0;
 }
 
-/** How far the column covers the map: its right edge beside the map, its bottom as a bottom sheet on phones. */
+/** How far the column covers the map: its right edge beside the map, its foot as a card on phones. */
 function panelCover() {
     const panelRect = panel.getBoundingClientRect();
     const mapRect = panel.parentElement.getBoundingClientRect();
@@ -150,12 +195,14 @@ export function closeStationDetails() {
     if (panel.hidden) return;
     panel.hidden = true;
     backButton.hidden = true;
-    shownStopId = null;
+    shownStation = null;
     clearJourney();
+    followPanel(null);
 }
 
 function stationDetailsHtml(station) {
     return summaryHtml(station)
+        + trainsHtml(station)
         + networkReachHtml()
         + runningDaysHtml(station)
         + tripsLikeThisHtml(station)
@@ -176,6 +223,12 @@ function summaryHtml(station) {
         + localNameHtml(station.stopId, station.stopName)
         + (meta ? `<div class="journey-meta">${escapeHtml(meta)}</div>` : '')
         + '</div>';
+}
+
+/** The journey's trains in one row, for a phone's card. */
+function trainsHtml(station) {
+    const trains = (station.legs ?? []).filter(leg => leg.type === 'TRAIN');
+    return `<div class="journey-trains">${trains.map(trainBadgeHtml).join(icon('chevron-right'))}</div>`;
 }
 
 /** The network reach's journey has lines, not trains with times (#281): it shows where the tracks connect. */
@@ -235,9 +288,9 @@ function journeyHtml(station) {
 
 function tableHtml(rowsHtml) {
     const timeLabel = shownWithTimes() ? t('journey.time') : '';
-    return `<div class="journey-thead"><span class="board-label">${escapeHtml(timeLabel)}</span>`
-        + `<span class="board-label">${escapeHtml(t('journey.station'))}</span></div>`
-        + rowsHtml;
+    return `<div class="journey-table"><div class="journey-thead"><span class="board-label">${escapeHtml(timeLabel)}`
+        + `</span><span class="board-label">${escapeHtml(t('journey.station'))}</span></div>`
+        + `${rowsHtml}</div>`;
 }
 
 function legsHtml(legs, withTrainDays) {
@@ -254,19 +307,22 @@ function legsHtml(legs, withTrainDays) {
 /** Train number, times and direction, so the train can be found on the operator's site. */
 function trainLegHtml(leg, trainIndex, withTrainDays) {
     const sub = [leg.headsign && t('journey.towards', { headsign: leg.headsign }), leg.operator].filter(Boolean).join(' · ');
-    // Same index journeyRoute gives the train's line, so the badge matches its colour on the map
-    const level = transferLevel(trainIndex);
     // The badge gets its own line under the station: beside it, a long train name squeezed the station name (#197)
     const from = `<span class="journey-from">${escapeHtml(stationName(leg.fromStopId, leg.fromStation))}</span>`
         + countryBadgeHtml(leg.fromCountry)
         + localNameHtml(leg.fromStopId, leg.fromStation)
-        + `<div class="journey-badge-line"><span class="train-badge level-${level}">${escapeHtml(trainTitle(leg))}</span>`
+        + `<div class="journey-badge-line">${trainBadgeHtml(leg, trainIndex)}`
         + `${estimatedBadgeHtml(leg)}${untimedBadgeHtml(leg.untimed)}</div>`
         + (sub ? `<div class="journey-sub">${escapeHtml(sub)}</div>` : '')
         + (withTrainDays ? trainDaysHtml(leg) : '');
     const duration = `<span class="journey-duration">${escapeHtml(durationText(leg.durationMinutes))}</span>`;
     return rowHtml(timeHtml(leg.departureTime), from, '')
         + rowHtml(timeHtml(leg.arrivalTime), arrivalHtml(leg.toStopId, leg.toStation), duration);
+}
+
+/** With the index journeyRoute gives the train's line, so that the badge matches its colour on the map. */
+function trainBadgeHtml(leg, trainIndex) {
+    return `<span class="train-badge level-${transferLevel(trainIndex)}">${escapeHtml(trainTitle(leg))}</span>`;
 }
 
 /** A train whose days are not published per date (#259), so the traveller checks them before going. */

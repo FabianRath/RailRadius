@@ -23,7 +23,7 @@ export function keepShownAddress() {
 /** Gives the page's address this query; the browser shows it at once if it is at that page, else on the way back. */
 export function setPageQuery(name, query) {
     const address = addressWithQuery(pageAddress(name), query);
-    if (pageOf(location.pathname) === name) history.replaceState(null, '', address);
+    if (pageOf(location.pathname) === name) history.replaceState(history.state, '', address);
     keep(name, address);
 }
 
@@ -38,7 +38,7 @@ export function pushPageAddress(name) {
  */
 export function restorePageAddress() {
     const name = pageOf(location.pathname);
-    if (addresses.has(name)) history.replaceState(null, '', addresses.get(name));
+    if (addresses.has(name)) history.replaceState(history.state, '', addresses.get(name));
     else keepShownAddress();
     return name;
 }
