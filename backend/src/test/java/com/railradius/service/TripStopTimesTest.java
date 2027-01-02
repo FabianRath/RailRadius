@@ -30,7 +30,7 @@ class TripStopTimesTest {
         times.count = stations.length;
         times.stop = new TripStopTimes.Stop[stations.length];
         for (int i = 0; i < stations.length; i++) {
-            times.stop[i] = new TripStopTimes.Stop("S" + i, stations[i], i, false, null, null, false);
+            times.stop[i] = new TripStopTimes.Stop("S" + i, stations[i], i, false, 0, null, null, false);
         }
         times.arrivals = seconds.clone();
         times.departures = seconds.clone();

@@ -30,7 +30,8 @@ final class FeedTripBuilder {
     record FeedTables(String source, FeedClock clock, Map<String, RailRoute> routes,
                       Map<String, RailTrip> trips, Map<String, ServiceDays> services,
                       Map<String, String> rawToCanonicalStop, Map<String, Station> stations,
-                      Set<String> hiddenRawStops, Map<String, NotRailRules.Rule> notRailTrips,
+                      Set<String> hiddenRawStops, Map<String, Integer> clockErrorSeconds,
+                      Map<String, NotRailRules.Rule> notRailTrips,
                       Map<String, NotRailRules.Rule> coachStops, TripFrequencies frequencies,
                       boolean theoretical) {}
 
@@ -93,6 +94,7 @@ final class FeedTripBuilder {
         inHand.sortBySequence();
         inHand.fillUntimedStops();
         inHand.takeDayOffLateArrivals();
+        inHand.takeDayOffLateStops();
         if (inHand.hasPlaceholderTimes()) {
             droppedTooFast++;
             log.debug("  Dropped trip {}: placeholder times, hops faster than any train", rawTripId);
@@ -140,7 +142,8 @@ final class FeedTripBuilder {
             return stations.size() - 1;
         });
         return new TripStopTimes.Stop(rawId, station, number, tables.hiddenRawStops().contains(rawId),
-                tables.coachStops().get(rawId), cutStops.get(rawId), cutEdgeStops.contains(rawId));
+                tables.clockErrorSeconds().getOrDefault(rawId, 0), tables.coachStops().get(rawId),
+                cutStops.get(rawId), cutEdgeStops.contains(rawId));
     }
 
     /** The trip's stops cut at places and between stops that are not rail: each part's first stop and end. */

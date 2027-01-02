@@ -85,6 +85,12 @@ final class FeedClock {
         return zone;
     }
 
+    /** How many seconds the clocks of the one zone are ahead of the other's at noon of the day. */
+    static int secondsAhead(String zoneId, String otherZoneId, int epochDay) {
+        return noon(ZoneId.of(zoneId), epochDay).getOffset().getTotalSeconds()
+                - noon(ZoneId.of(otherZoneId), epochDay).getOffset().getTotalSeconds();
+    }
+
     /** Whether {@link #parts} moved a trip by today's amount, so that its result holds on this day only. */
     boolean usedToday() {
         return usedToday;

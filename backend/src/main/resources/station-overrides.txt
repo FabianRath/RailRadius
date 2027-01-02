@@ -7,12 +7,19 @@
 #   checked: changes nothing; the stop was checked and is right, so StationSanity no longer flags it.
 #   merge;<canonical stop ID>: folds the stop into that station, which keeps its name and position (and stays the
 #     station whatever the merge rules decide); the stop's own name becomes a search name of it.
+#   clock;<time zone>: the stop's time zone, where the feed has a wrong one. Its times there move by the hours between the
+#     two clocks on the feed's first day, as the feed worked them out with the wrong one.
 #   english;<name>: the English name of a stop in another script, whose translation in the feed is wrong. For names in
 #     Latin letters use station-name-rules.txt.
 # Each line says why, with where the right position comes from.
 
 # 1° south of the real Passau Hbf (germany:de:09262:156); found in the #112 routing sweep
 belgien;nmbssncb:s-passauhbf;move;48.573632;13.450776
+
+# Vancouver in the state of Washington has the clock of Vancouver in British Columbia, which has summer time all year
+# since November 2026: it is an hour ahead of Portland's and Seattle's in winter. Amtrak's timetables of 2 January 2027
+# have every train there an hour later than the feed
+amtrak;VAN;clock;America/Los_Angeles
 
 # Right where they are: Tabriz and Tehran in Iran, served by the Turkish feed's international trains, outside the
 # covered countries (country), and Tehran's coordinates swapped happen to lie in Russia (range)

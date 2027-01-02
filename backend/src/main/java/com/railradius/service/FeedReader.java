@@ -36,7 +36,15 @@ final class FeedReader {
     /** A feed's stops with what the rules for them did; {@code casing} is of all their names. */
     private record Stops(Map<String, GtfsStopLoader.GtfsStop> byId, StopNameTranslations translations,
                          List<AppliedStationOverride> appliedOverrides, Set<String> hidden,
-                         Map<String, NotRailRules.Rule> coach, StationNameCasing casing) {}
+                         Map<String, NotRailRules.Rule> coach, StationNameCasing casing) {
+
+        /** By raw stop ID, for the stops with a wrong clock only. */
+        Map<String, Integer> clockErrorSeconds(int epochDay) {
+            return byId.values().stream().filter(stop -> stop.wrongZone() != null)
+                    .collect(Collectors.toMap(GtfsStopLoader.GtfsStop::stopId,
+                            stop -> stop.clockErrorSeconds(epochDay)));
+        }
+    }
 
     /** A feed's rail trips; the counter has also those that rules on trips dropped later. */
     private record Trips(Map<String, RailRoute> routes, Map<String, RailTrip> byId, TripFrequencies frequencies,
@@ -105,13 +113,16 @@ final class FeedReader {
                 SeatTransfers.load(zipFile, source, trips.byId().keySet()).stream(),
                 rules.throughPlaces().pairs(new ThroughPlaces.Feed(source, stopTimes, trips.byId(), trips.routes(),
                         stops.byId())).stream()).toList();
+        // The feed's first day stands for the one it was made on
+        Map<String, Integer> clockErrorSeconds = timespan.map(span -> stops.clockErrorSeconds(
+                (int) span.validity().firstDay().toEpochDay())).orElse(Map.of());
         boolean expired = timespan.isPresent()
                 && timespan.get().validity().lastDay().toEpochDay() < todayEpochDay;
         Map<String, ServiceDays> services = expired ? rolling(calendar, timespan.get(), todayEpochDay) : calendar;
         warnOfUnknownServices(services, trips.byId());
         FeedTripBuilder.FeedTables tables = new FeedTripBuilder.FeedTables(source, clock, trips.routes(),
-                trips.byId(), services, rawToCanonical, stations, stops.hidden(), trips.notRail(), stops.coach(),
-                trips.frequencies(), expired);
+                trips.byId(), services, rawToCanonical, stations, stops.hidden(), clockErrorSeconds,
+                trips.notRail(), stops.coach(), trips.frequencies(), expired);
         FeedTripBuilder.Result built = FeedTripBuilder.build(tables, stopTimes, rules.notRail(),
                 rules.numberFeeds().needsBlocks(source), seatTransfers);
         Map<String, Integer> changeMinutes = StationTransferTimes.load(zipFile, rawToCanonical);

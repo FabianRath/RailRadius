@@ -221,6 +221,8 @@ Athína = 37.9929 23.7201
 Thessaloníki = 40.6445 22.9291
 Alexandroupoli = 40.8452 25.8788
 Piraeus = 37.9491 23.6437 within 700 m
+Seattle = 47.5984 -122.3303
+Portland, Oregon = 45.5287 -122.6768
 București Nord = 44.4468 26.0744
 Brașov = 45.6615 25.6137
 Cluj-Napoca = 46.7849 23.5865
@@ -554,6 +556,7 @@ New York Penn - Washington Union: at most 3:45, at least 18 a day | Amtrak, amtr
 New York Penn - Boston South: at most 4:40, at least 10 a day | Amtrak, amtrak.com
 New York Penn - Chicago Union: at most 21:30, at least 1 a day | Lake Shore Limited, amtrak.com
 Chicago Union - Los Angeles Union: at most 45:00, at least 1 a day | Southwest Chief, amtrak.com
+Seattle - Portland, Oregon: at most 3:45, at least 4 a day | Cascades and Coast Starlight, 3 h 25 min, amtrak.com
 Toronto Union - Montréal Central: at most 6:15, at least 4 a day | VIA, viarail.ca
 Toronto Union - Ottawa: at most 5:30, at least 5 a day | VIA, viarail.ca
 San Francisco 4th & King - San Jose Diridon: at most 1:35, at least 40 a day | Caltrain, caltrain.com

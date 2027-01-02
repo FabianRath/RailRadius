@@ -21,8 +21,8 @@ final class TripStopTimes {
      * A raw stop as the feed's trips need it; station is null for one without a place. A coach rule drops the trips
      * that call there, a cut rule cuts them, and at the end of a cut edge the next stop decides.
      */
-    record Stop(String rawId, Station station, int number, boolean hidden, NotRailRules.Rule coachRule,
-                NotRailRules.Rule cutRule, boolean endsCutEdge) {}
+    record Stop(String rawId, Station station, int number, boolean hidden, int clockErrorSeconds,
+                NotRailRules.Rule coachRule, NotRailRules.Rule cutRule, boolean endsCutEdge) {}
 
     int count;
     Stop[] stop = new Stop[0];
@@ -42,11 +42,15 @@ final class TripStopTimes {
                 if (at.hidden()) continue;
                 stop[count] = at;
                 sequences[count] = rows.sequence(row);
-                arrivals[count] = rows.arrivalSeconds(row);
-                departures[count] = rows.departureSeconds(row);
+                arrivals[count] = onRightClock(rows.arrivalSeconds(row), at);
+                departures[count] = onRightClock(rows.departureSeconds(row), at);
                 access[count++] = rows.access(row);
             }
         }
+    }
+
+    private static int onRightClock(int seconds, Stop at) {
+        return seconds == UntimedStops.NO_TIME ? seconds : seconds + at.clockErrorSeconds();
     }
 
     private void growTo(int capacity) {
@@ -128,6 +132,27 @@ final class TripStopTimes {
                 arrivals[i] = dayEarlier;
             }
         }
+    }
+
+    /**
+     * Amtrak's feed gives a stop on a wrong clock, an hour early, and as the train then arrives there before it has left
+     * the stop before, that stop and all after it a day late. No train runs a whole day between two stops: a hop that
+     * long loses a day, unless the train would then be faster than any.
+     */
+    void takeDayOffLateStops() {
+        int lateSeconds = 0;
+        for (int i = 1; i < count; i++) {
+            int hopSeconds = arrivals[i] - lateSeconds - GtfsTime.SECONDS_PER_DAY - departures[i - 1];
+            if (hopSeconds >= 0 && !isTooFast(stop[i - 1].station(), stop[i].station(), hopSeconds)) {
+                lateSeconds += GtfsTime.SECONDS_PER_DAY;
+            }
+            arrivals[i] -= lateSeconds;
+            departures[i] -= lateSeconds;
+        }
+    }
+
+    private static boolean isTooFast(Station from, Station to, int seconds) {
+        return from != null && to != null && TrainSpeed.fasterThanAnyTrain(from.metersTo(to), seconds);
     }
 
     boolean hasPlaceholderTimes() {
