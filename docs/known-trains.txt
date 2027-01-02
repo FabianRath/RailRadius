@@ -653,6 +653,8 @@ Brienz: one station | the Brienz Rothorn Bahn starts across the square, brienz-r
 Locarno: one station | the Centovalli line's platforms lie under the square in front, centovalli.ch
 Čáslav: one station | the line to Třemošnice starts on the other side of the tracks, cd.cz line 236
 
+Madrid Atocha: one station | Cercanías and high-speed trains in one building, adif.es
+
 # Where a cross-border operator's feed has the station too
 London St Pancras: one station
 Paris Nord: one station

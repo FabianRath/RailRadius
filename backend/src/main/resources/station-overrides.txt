@@ -234,6 +234,12 @@ japan;11077;merge;japan:4081
 japan;5001;merge;japan:1474
 japan;10714;merge;japan:4089
 
+## Two stations of a big city that are one interchange
+# Passengers change between them on foot, and the railways' planners send them that way (#398). change-times.txt gives
+# it more than 5 minutes.
+# Madrid Atocha, the Cercanías station beside the high-speed one
+spain-cercanias;18000;merge;spain:60000
+
 ## China: stations of new lines, 3 to 165 km from their place
 # The feed puts them on a neighbour or spreads them evenly between two known stations. The places are those of the
 # station of that Chinese name in OSM; the trains' times fit them (120 to 230 km/h)

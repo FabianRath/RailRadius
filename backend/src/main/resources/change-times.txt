@@ -51,6 +51,8 @@ station;hungary:3613;7
 station;netherlands:stoparea:18120;7
 station;amtrak:CHI;8
 station;japan:9708;7
+# Madrid Atocha, ours: the walk of 3 minutes between its two halves and the high-speed trains' baggage check
+station;spain:60000;10
 
 ## Austria: OeBB-Infrastruktur, Mindestuebergangszeiten 2027; every other station there takes 5 minutes
 station;austria:Pat:43:3622;4
