@@ -8,6 +8,8 @@ import com.railradius.service.SearchRequestValidator.SearchRequest;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 
 import java.nio.file.Path;
 import java.time.LocalDate;
@@ -455,6 +457,18 @@ class ReachabilityServiceTest {
 
         assertThat(split.getLegs()).extracting(JourneyLeg::getTrainNumber).containsExactly("481");
         assertThat(split.getRunningDays().getDayCount()).isEqualTo(8);
+    }
+
+    // HT8 has no number; HT9 and HT10 of its line leave H1 at 15:00 on 8 days
+    @ParameterizedTest
+    @CsvSource({"15:10:00, true", "15:11:00, false"})
+    void aRareTrainOfALineWithoutNumbersIsKeptWithinTenMinutesOfTheUsualOne(String departure, boolean kept,
+                                                                            @TempDir Path dir) throws Exception {
+        TransitGraph graph = GtfsTestFixtures.loadEdited(dir, "eta", file -> file
+                .replace("HT8,14:00:00,14:00:00", "HT8," + departure + "," + departure)
+                .replace("HT8,14:30:00,14:30:00", "HT8,15:40:00,15:40:00"));
+
+        assertThat(find(query(graph, "eta:H1", 0, 0, 180), "eta:H6").isPresent()).isEqualTo(kept);
     }
 
     // ZT1 (weekdays, 52 days) is 20 min slower than ZT7 (weekends, 24 days)
