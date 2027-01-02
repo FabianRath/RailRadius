@@ -161,8 +161,15 @@ germany;de:14626:9009:0:1;merge;germany:pl:unknown:EVANR-5100244
 germany;de:09180:30020:0:1;merge;germany:de:09180:99221:1:1
 germany;ch:23005:6;merge;germany:ch:1:sloid:90
 # Fangschleuse moved on 24 July 2026 (Wikipedia); trains still stand at the two stops of the old station too
-germany;de:12067:900310003;merge;germany:de:12067:900310031
-germany;de:12067:900310003:1:50;merge;germany:de:12067:900310031
+germany;de:12067:900310003;merge;germany:000031003107
+germany;de:12067:900310003:1:50;merge;germany:000031003107
+# The same from the zip of 19 December 2026 on, 20 to 325 m apart
+germany;de:13076:8010151;merge;germany:de:15086:8010151:1:02
+germany;de:12069:900220306_G;merge;germany:de:12069:900220306
+germany;de:08415:28818_G;merge;germany:de:08415:28818
+germany;de:08212:1003;merge;germany:de:08212:1003_G
+germany;de:08212:37:3:3;merge;germany:de:08212:1004
+germany;de:08212:37:11:11;merge;germany:de:08212:1004
 # Potůčky 3.4 km and Treviso Centrale 4.8 km from where the home feed and OSM have them
 germany;000000743054;merge;czechia:czptt:stop:CZ:74305
 italy-italo;IT::StopPlace:TRX;merge;italy:IT::StopPlace:otherTRENITALIA:830002712
