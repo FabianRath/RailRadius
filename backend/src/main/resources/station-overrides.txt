@@ -240,6 +240,26 @@ japan;10714;merge;japan:4089
 # Madrid Atocha, the Cercanías station beside the high-speed one
 spain-cercanias;18000;merge;spain:60000
 
+## Greece: one station under two IDs, one for each of the feed's two sets of trips (Hellenic Train)
+# The names differ or the places lie up to 2 km apart, so they were not merged, and one of the two had trains only on the
+# days of its set: a start there reached nothing. The twins have the same trains at the same minutes. The place that
+# stays is the one OSM has too (Alexandroupoli, Aigio, Piraeus).
+# Alexandroupoli, Aigio, Piraeus, Palaiofarsalos, Acharnes Railway Center (SKA), Agios Georgios
+greece;7300264;merge;greece:6928c3c150ab5bc72b39cfb4
+greece;7301175;merge;greece:6928c3c150ab5bc72b39ceef
+greece;7300408;merge;greece:6928c3c150ab5bc72b39cee6
+greece;7300050;merge;greece:6928c3c150ab5bc72b39cf44
+greece;7302012;merge;greece:6928c3c150ab5bc72b39d077
+greece;7330005;merge;greece:6928c3c150ab5bc72b39cfeb
+# Agioi Anargyroi, Pyrgos Vasilissis, Acharnes
+greece;7320107;merge;greece:6928c3c150ab5bc72b39cee5
+greece;7320108;merge;greece:6928c3c150ab5bc72b39cee3
+greece;7300124;merge;greece:6928c3c150ab5bc72b39d06b
+# Rodopoli (the first ID lies 9 km west of it, near Kastanoussa), Neo Petritsi, Skotoussa
+greece;7300047;merge;greece:6928c3c050ab5bc72b39ce47
+greece;7300730;merge;greece:6928c3c050ab5bc72b39ce4d
+greece;7300744;merge;greece:6928c3c050ab5bc72b39ce55
+
 ## China: stations of new lines, 3 to 165 km from their place
 # The feed puts them on a neighbour or spreads them evenly between two known stations. The places are those of the
 # station of that Chinese name in OSM; the trains' times fit them (120 to 230 km/h)

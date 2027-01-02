@@ -219,6 +219,8 @@ Skopje = 41.9907 21.4460
 Bitola = 41.0201 21.3428
 Athína = 37.9929 23.7201
 Thessaloníki = 40.6445 22.9291
+Alexandroupoli = 40.8452 25.8788
+Piraeus = 37.9491 23.6437 within 700 m
 București Nord = 44.4468 26.0744
 Brașov = 45.6615 25.6137
 Cluj-Napoca = 46.7849 23.5865
@@ -630,6 +632,8 @@ Paris Est: one station
 Marseille St-Charles: one station
 Milano Centrale: one station
 Roma Termini: one station
+Alexandroupoli: one station | only the port's is served, hellenictrain.gr, timetable Alexandroupoli - Ormenio
+Piraeus: one station | hellenictrain.gr
 Barcelona Sants: one station
 Amsterdam Centraal: one station
 Bruxelles-Midi: one station
