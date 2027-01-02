@@ -846,7 +846,7 @@ Turku > Helsinki: leaves 20:40 to 21:15, arrives 22:50 to 23:30 | last, IC 972, 
 Rovaniemi > Helsinki: leaves 9:00 to 9:40, arrives 17:20 to 17:55 | IC 24, 09:20-17:39, Fintraffic open data, 13 Jan 2027
 Helsinki > Rovaniemi: leaves 19:15 to 19:50, arrives 7:00 to 7:40 | night train 265, 19:29-07:20, Fintraffic open data, 13 Jan 2027
 Tallinn > Riga: leaves 14:25 to 15:00, arrives 20:30 to 21:05 | 14:43-20:48, Elron PDF Tallinn-Riga-Vilnius, Dec 2026
-Vilnius > Riga: leaves 7:15 to 7:50, arrives 11:15 to 11:50 | 07:30-11:34, LTG Link PDF, Dec 2026
+Vilnius > Riga: leaves 7:00 to 7:50, arrives 11:15 to 11:50 | 07:30-11:34, in works until 31 Jan 2027 from 07:12, LTG Link PDF, Dec 2026
 Riga > Vilnius: leaves 16:35 to 17:15, arrives 20:40 to 21:20 | 16:55-21:01, LTG Link PDF, Dec 2026
 Athína > Thessaloníki: leaves 6:40 to 7:15, arrives 11:50 to 12:30 | IC 50, 06:58-12:10, Hellenic Train PDF, valid from 15 Sep 2025
 Thessaloníki > Athína: leaves 16:30 to 17:10, arrives 21:40 to 22:15 | IC 57, 16:49-21:58, Hellenic Train PDF, valid from 15 Sep 2025
