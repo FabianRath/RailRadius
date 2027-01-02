@@ -129,10 +129,10 @@ class WorldFeedFixesTest {
     }
 
     @Test
-    void hopOfMoreThanADayThatNoTrainCoversInADayLessKeepsItsDay() throws IOException {
+    void hopOfMoreThanADayToAStopOnTheRightClockKeepsItsDay() throws IOException {
         RailNetwork network = GtfsTestFixtures.network(tempDir, "testclock");
 
-        assertThat(minutesOf(network, "testclock:WT3", "testclock:WA", "testclock:WD"))
+        assertThat(minutesOf(network, "testclock:WT3", "testclock:WA", "testclock:WC"))
                 .containsExactly(tuple(10 * 60, 35 * 60));
     }
 

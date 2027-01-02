@@ -142,7 +142,7 @@ final class FeedTripBuilder {
             return stations.size() - 1;
         });
         return new TripStopTimes.Stop(rawId, station, number, tables.hiddenRawStops().contains(rawId),
-                tables.clockErrorSeconds().getOrDefault(rawId, 0), tables.coachStops().get(rawId),
+                tables.clockErrorSeconds().get(rawId), tables.coachStops().get(rawId),
                 cutStops.get(rawId), cutEdgeStops.contains(rawId));
     }
 

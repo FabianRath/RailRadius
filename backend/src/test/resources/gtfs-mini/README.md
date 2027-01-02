@@ -146,10 +146,10 @@ Tiny feeds. `GtfsTestFixtures` zips each folder to `gtfs_<name>.zip`, where the 
 - **testchina** (loaded alone, by the feed fix tests of `WorldFeedFixesTest`): CA China Start, CB 徐州东 (its `translations.txt` wrongly says "Yazhou"; the tests' `station-overrides.txt` corrects it to "Xuzhoudong"), CC China End
   - CT1: CA 22:00 → CB 47:50/24:09 → CC 25:00. The train stands at CB over midnight and the feed gives that arrival a day too late, as China's does; it is loaded as 23:50
   - CT2: CA 24:40 → CB 24:54/01:08 → CC 01:30. Its times restart after midnight while it stands at CB, as one Swiss trip's do; its arrival stays 24:54
-- **testclock** (loaded alone, by the feed fix tests of `WorldFeedFixesTest`): WA Clock Start, WB Clock Wrong, WC Clock End, WD Clock Far (780 km north). WB's `stop_timezone` is `Europe/Helsinki`, an hour ahead of the real one, and its times are an hour early; the tests' `station-overrides.txt` gives it Berlin's clock
+- **testclock** (loaded alone, by the feed fix tests of `WorldFeedFixesTest`): WA Clock Start, WB Clock Wrong, WC Clock End. WB's `stop_timezone` is `Europe/Helsinki`, an hour ahead of the real one, and its times are an hour early; the tests' `station-overrides.txt` gives it Berlin's clock
   - WT1: WA 08:30 → WB 32:20/32:25 → WC 33:50. WB's hour too early would be before WA, so the feed has it and WC a day later, as Amtrak's does at Vancouver, Washington; it is loaded as WB 09:20/09:25 → WC 09:50
   - WT2: WC 12:00 → WB 11:20 → WA 13:00, loaded as WB 12:20: the hour alone
-  - WT3: WA 10:00 → WD 35:00, 25 h for 780 km, which no train covers in the one hour left without the day; it keeps it
+  - WT3: WA 10:00 → WC 35:00, 25 h to a stop with the right clock: it keeps its day
 - **nu** (loaded alone, by `PassengerStopsTest`; `pickup_type` and `drop_off_type` are given below as pickup/drop-off where not 0/0): NA Nu Start, NB Nu Tunnel, NC Nu Boarding Only, ND Nu Leaving Only, NE Nu End, NF Nu Branch, NG Nu South, NH Nu Request, NI Nu Terminus, NM Nu Closed, NO Nu Yard, NP Nu Sidings
   - NT1: NA 08:00 (0/1) → NB 08:10 (1/1) → NC 08:20 (0/1) → ND 09:00/09:05 (1/0) → NE 09:30 (1/0). It runs through NB, which is no station; nobody gets off at NC or on at ND
   - NT2: NC 08:40 → NF 09:00 (blank values, so open): caught from NT1 only if one could leave it at NC. NT3: NG 08:00 → ND 08:30: NT1 leaves ND 35 min later, but can't be boarded
