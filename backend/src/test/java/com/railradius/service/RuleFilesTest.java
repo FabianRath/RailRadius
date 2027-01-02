@@ -29,6 +29,7 @@ class RuleFilesTest {
             Map.entry("change-times.txt", ChangeTimeRules.class),
             Map.entry("cities.txt", CityRules.class),
             Map.entry("feed-quality.txt", FeedQualities.class),
+            Map.entry("home-countries.txt", HomeCountries.class),
             Map.entry("not-rail.txt", NotRailRules.class),
             Map.entry("operator-short-names.txt", JoinedTrainInfo.class),
             Map.entry("placeholder-trips.txt", PlaceholderTrips.class),
