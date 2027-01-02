@@ -237,7 +237,6 @@ station;china:CBN;Chibi
 
 city;chicago;Chicago
 station;amtrak:CHI;Chicago Union Station
-station;metra:OTC;Chicago OTC
 station;metra:MILLENNIUM;Millennium Station
 station;metra:LSS;LaSalle Street
 
@@ -570,7 +569,7 @@ station;china:JBJ;Jiayuguannan
 station;china:JGJ;Jiayuguan
 
 city;jinan;Jinan
-station;china:JGK;Jinanxi
+station;china:EII;济南西
 station;china:EEI;济南
 station;china:MDK;Jinandong
 station;china:JAK;Daminghu
@@ -841,7 +840,6 @@ station;japan:5932;Tsukushino
 
 city;madrid;Madrid
 station;spain:60000;Madrid-Puerta de Atocha-Almudena Grandes
-station;spain-cercanias:18000;Madrid-Atocha Cercanías
 station;spain:17000;Madrid-Chamartín-Clara Campoamor
 station;spain-cercanias:10000;Madrid-Príncipe Pío
 
@@ -910,7 +908,7 @@ station;japan:8615;Meitetsunagoya
 station;japan:9728;Kintetsunagoya
 
 city;nanchang;Nanchang
-station;china:NXG;Nanchangxi
+station;china:GGI;南昌西
 station;china:NCG;Nanchang
 station;china:NUG;Nanchangdong
 
@@ -1362,6 +1360,7 @@ station;south-korea:manjong;Manjong
 city;wuhan;Wuhan
 station;china:WHN;Wuhan
 station;china:HKN;Hankou
+station;china:NEI;武昌
 
 city;wuppertal;Wuppertal
 station;germany:de:05124:11376;Wuppertal Hbf
