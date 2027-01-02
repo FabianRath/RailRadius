@@ -73,7 +73,7 @@ export default {
     'landscape.tilt': 'Tilt the view',
     'landscape.about': 'About this map',
     'landscape.aboutScope': 'It covers Europe and shows only trains in current timetables. A country whose timetable has run out is flat.',
-    'landscape.aboutCounts': 'Some counts are known to be off: Paris is too low without its suburban trains, and some trains across a border count twice.',
+    'landscape.aboutCounts': 'Some counts are known to be too high: some trains across a border count twice.',
     'landscape.underOneTrain': 'less than one train a day',
     'landscape.loading': 'Loading the landscape…',
     'landscape.failed': 'The landscape couldn’t be loaded. Please try again later.',

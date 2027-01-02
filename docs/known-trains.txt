@@ -436,6 +436,12 @@ Westport = 53.7955 -9.5089
 Vigo-Guixar = 42.2436 -8.7136 within 700 m
 Kajaani = 64.2205 27.7385
 Istanbul Söğütlüçeşme = 40.9907 29.0372
+Marne-la-Vallée Chessy = 48.8706 2.7829
+Versailles Château Rive Gauche = 48.8000 2.1290
+Versailles Rive Droite = 48.8096 2.1349
+Paris Saint-Lazare = 48.8767 2.3250
+Fontainebleau-Avon = 48.4161 2.7269
+Provins = 48.5556 3.3025
 
 ## trains
 
@@ -543,6 +549,14 @@ Strasbourg - Basel SBB: at most 1:35, at least 14 a day | TER 200, sncf-connect.
 Paris Gare de Lyon - Lausanne: at most 4:05, at least 2 a day | TGV Lyria, tgv-lyria.com
 Paris Austerlitz - Briançon: at most 12:30, on 4 days a week | Intercités de nuit, sncf-connect.com
 Besançon Viotte - Dijon: at most 1:15, at least 18 a day | TER, viamobigo.fr
+Paris Nord > Aéroport CDG 2 TGV: leaves 4:40 to 5:05, arrives 5:10 to 5:45 | first RER B, 4:53 to 4:56, cdgfacile.com, parisbytrain.com
+Paris Nord - Paris Gare de Lyon: at most 0:12 | RER D, 6 to 8 minutes, itineraire-metro.fr, nsinternational.com
+Paris Nord - Paris Saint-Lazare: at most 0:08, at least 120 a day | RER E from Magenta to Haussmann, about 2 minutes, every 4 to 6 minutes, nsinternational.com, iledefrance-mobilites.fr
+Paris Gare de Lyon - Marne-la-Vallée Chessy: at most 0:45, at least 70 a day | RER A, about 40 minutes, bonjour-ratp.fr, every 6 to 10 minutes, malignea.fr
+Paris Austerlitz - Versailles Château Rive Gauche: at most 0:45, at least 40 a day | RER C, every 15 minutes, everyrail.com, parisbytrain.com
+Paris Saint-Lazare - Versailles Rive Droite: at most 0:42, at least 25 a day | Transilien L, 35 to 40 minutes, versailles-tourisme.com
+Paris Gare de Lyon - Fontainebleau-Avon: at most 0:45, at least 25 a day | Transilien R, about 40 minutes, two an hour, parisbytrain.com
+Paris Est - Provins: at most 1:35, at least 11 a day | Transilien P, 1:15 to 1:26, hourly, horaires-de-trains.fr, rome2rio.com
 Nantes - Châteaubriant: at most 1:20, at least 4 a day | tram-train on the railway reopened in 2014, sncf-connect.com
 Bastia - Ajaccio: at most 4:15, at least 3 a day | Chemins de fer de la Corse, cf-corse.corsica
 
@@ -875,6 +889,9 @@ Basel SBB: one station
 Wien Hbf: one station
 Paris Gare de Lyon: one station
 Paris Est: one station
+Paris Montparnasse: one station
+Paris Austerlitz: one station
+Aéroport CDG 2 TGV: one station | TGV and RER B in one building
 Marseille St-Charles: one station
 Milano Centrale: one station
 Roma Termini: one station
