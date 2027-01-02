@@ -27,7 +27,7 @@ const READ_BACK = 2000;
 // setting up the standard one of 4 MB takes longer than packing a small tile
 const LARGE_BYTES = 16_000;
 const WORLD = [-180, -MAX_LATITUDE, 180, MAX_LATITUDE];
-// The layers of BaseMapTiles.java; a label has one attribute, its name
+// The layers of BaseMapTiles.java; a label's attributes are its names, in English and where another in German
 const LAYERS = ['water', 'river_pond', 'waterway', 'glacier', 'ice_shelf', 'state', 'country', 'country_sea', 'city',
     'city_large', 'country_minor', 'country_major'];
 const LABELS = new Set(['city', 'city_large', 'country_minor', 'country_major']);
@@ -36,7 +36,7 @@ const METADATA = {
     format: 'pbf',
     attribution: '<a href="https://www.openmaptiles.org/" target="_blank">&copy; OpenMapTiles</a> '
         + '<a href="https://www.openstreetmap.org/copyright" target="_blank">&copy; OpenStreetMap contributors</a>',
-    vector_layers: LAYERS.map(id => ({ id, fields: LABELS.has(id) ? { name: 'String' } : {} })),
+    vector_layers: LAYERS.map(id => ({ id, fields: LABELS.has(id) ? { name: 'String', 'name:de': 'String' } : {} })),
 };
 
 function pack(gzipped) {

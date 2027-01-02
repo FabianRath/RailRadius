@@ -2,6 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { MAP_GLYPHS_URL } from '../js/config.js';
+import { setLanguage } from '../js/i18n.js';
 import { landscapeStyle } from '../js/landscape-style.js';
 import { boardStyle } from '../js/map-base.js';
 
@@ -52,6 +53,17 @@ test('rail lies under the names, and without rail tiles the style has no rail', 
     assert.ok(ids.indexOf('country') < ids.indexOf('rail-tiles'));
     assert.deepEqual(Object.keys(without.sources), ['base']);
     assert.deepEqual(without.layers.filter(layer => layer.source === 'rail-tiles'), []);
+});
+
+test('cities and countries have their name in the page\'s language, else the English one', t => {
+    t.after(() => setLanguage('en'));
+    setLanguage('de');
+    const labels = boardStyle({ base: BASE, rail: null }, ORIGIN, colorOf).layers.filter(layer => layer.type === 'symbol');
+
+    assert.deepEqual(labels.map(layer => layer.id), ['city', 'city_large', 'country_minor', 'country_major']);
+    for (const { layout } of labels) {
+        assert.deepEqual(layout['text-field'], ['coalesce', ['get', 'name:de'], ['get', 'name']]);
+    }
 });
 
 // #480: no host is asked for a letter

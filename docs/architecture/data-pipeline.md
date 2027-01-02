@@ -133,10 +133,11 @@ A `.bin` file is the 3-byte lengths of its first two parts, the parts, and the C
 | `city`, `city_large` | point | cities of rank over 3, and of rank 3 and less (up to zoom 11) |
 | `country_minor`, `country_major` | point | countries of rank 2 and more, and of rank 1 and less (up to zoom 5) |
 
-Only the four label layers have an attribute, `name`: the text shown (Latin letters, English where the place has it). The order of the features in a tile is the profile's, which decides which of two colliding labels is drawn.
+Only the four label layers have attributes, a place's names in Latin letters: `name`, English where the place has it, and `name:de` where its German name is another (#572; the page shows `name:<its language>`, else `name`). The order of the features in a tile is the profile's, which decides which of two colliding labels is drawn.
 
 **The build:**
 - **Input:** `planet.base.osm.pbf` (about 12 GB), which `scripts/rail-extract.sh` writes from the planet with `EXTRACT_BASE_MAP` set; Planetiler's sea polygons and Natural Earth.
+- **German names** (`PlaceNames.java`): a city's is that of the station names there (#205), by `data/station-names.json`, which the build needs; a country's is Java's own (CLDR, as the browser's for the page's texts). A city the file doesn't name keeps its local name, if that is one name in Latin letters and OpenStreetMap's English and German names don't agree on another; else it takes OpenStreetMap's `name:de`. The languages are those of the file beside English.
 - **Zoom 0 to 5** come from one build of the borders and places (`osmium tags-filter`), with one thread, so that the small file is the same bytes on every build.
 - **Zoom 6 to 14** are built in the 14 areas of `scripts/base-tiles/areas.txt`, rectangles of zoom 6 tiles that together hold the world once: `osmium extract` cuts each, Planetiler builds it (2 GB heap). A finished area is kept with a record (`*.from`) of the extract, the profile and its box, so an interrupted build goes on where it stopped.
 - **Water that overlaps or touches is one shape,** first by kind, as the profile does it, which also leaves out what is smaller than Planetiler's smallest feature, and again by layer once the tags are gone. `BaseMapTiles` unites both times with JTS's OverlayNG on the tile's grid, not with Planetiler's `FeatureMerge` (which the profile uses), whose `buffer(0)` fills some holes of perfectly valid polygons and so drowned islands. `base-tiles-test.sh` checks it where a build has fetched Planetiler.

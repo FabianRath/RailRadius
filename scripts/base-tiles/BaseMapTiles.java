@@ -8,6 +8,7 @@ import com.onthegomap.planetiler.geo.GeometryException;
 import com.onthegomap.planetiler.geo.TileCoord;
 import com.onthegomap.planetiler.reader.SourceFeature;
 import org.locationtech.jts.algorithm.Area;
+import org.locationtech.jts.geom.Coordinate;
 import org.locationtech.jts.geom.Envelope;
 import org.locationtech.jts.geom.Geometry;
 import org.locationtech.jts.geom.GeometryFactory;
@@ -33,7 +34,7 @@ import java.util.stream.Collectors;
  * The base map under RailRadius (#479): Planetiler's OpenMapTiles profile, cut down to what the pages draw. The
  * geometry is the profile's own, but for the joining of water; here features that no page shows are left out, and each
  * kept one is filed in a layer that says what its attributes said, as the pages draw layers without filters (#482,
- * #483). The names of the layers and their one attribute are a contract with the page:
+ * #483). The names of the layers and of a label's attributes are a contract with the page:
  * docs/architecture/data-pipeline.md. Run from source by scripts/base-tiles.sh, with Planetiler's jar on the class path.
  */
 public final class BaseMapTiles extends OpenMapTilesProfile {
@@ -58,22 +59,28 @@ public final class BaseMapTiles extends OpenMapTilesProfile {
     private static final List<String> AREA_LAYERS = List.of("water", "river_pond", "glacier", "ice_shelf");
     private static final List<String> BORDER_LAYERS = List.of("country", "country_sea");
     private static final Set<String> RANKED_PLACES = Set.of("town", "village");
+    // Where a place carries its names of PlaceNames until its label is made, beside the profile's own name:<language>
+    private static final String LABEL_PREFIX = "label:";
 
     private final PlanetilerConfig config;
+    private final PlaceNames names;
 
-    private BaseMapTiles(Planetiler runner) {
+    private BaseMapTiles(Planetiler runner, PlaceNames names) {
         super(runner);
         config = runner.config();
+        this.names = names;
     }
 
     public static void main(String[] args) throws Exception {
         Arguments arguments = Arguments.fromArgsOrConfigFile(args);
         Path sources = arguments.file("sources", "folder of the downloaded sources", Path.of("data"));
         Path osm = arguments.file("osm", "the OSM extract to draw", Path.of("planet.base.osm.pbf"));
+        PlaceNames names = new PlaceNames(arguments.file("names", "what the station names are made from",
+                Path.of("station-names.json")));
         Path output = arguments.file("out", "the tile file to write", Path.of("base.pmtiles"));
         Planetiler planetiler = Planetiler.create(arguments)
                 .setDefaultLanguages(OpenMapTilesSchema.LANGUAGES)
-                .setProfile(BaseMapTiles::new);
+                .setProfile(runner -> new BaseMapTiles(runner, names));
         // The sea comes from Natural Earth up to z5
         if (planetiler.config().maxzoom() >= FIRST_OSM_SEA_ZOOM) {
             planetiler.addShapefileSource("EPSG:3857", WATER_POLYGON_SOURCE,
@@ -93,7 +100,27 @@ public final class BaseMapTiles extends OpenMapTilesProfile {
         // Copied: leaving one out takes it from the collector's list
         List<FeatureCollector.Feature> found = new ArrayList<>();
         features.forEach(found::add);
-        found.forEach(BaseMapTiles::limitZooms);
+        for (FeatureCollector.Feature feature : found) {
+            limitZooms(feature);
+            if (feature.getLayer().equals("place")) putNames(feature, source);
+        }
+    }
+
+    private void putNames(FeatureCollector.Feature place, SourceFeature source) {
+        Object country = place.getAttrsAtZoom(place.getMaxZoom()).get("iso_a2");
+        for (String language : names.languages()) {
+            if (country instanceof String code) {
+                place.setAttr(LABEL_PREFIX + language, PlaceNames.country(code, language));
+                continue;
+            }
+            try {
+                Coordinate point = source.latLonGeometry().getCoordinate();
+                place.setAttr(LABEL_PREFIX + language,
+                        names.place(source.tags(), point.getY(), point.getX(), language).orElse(null));
+            } catch (GeometryException e) {
+                throw new IllegalStateException("A place without a point: " + source, e);
+            }
+        }
     }
 
     /** Leaves out early what no zoom level draws, so that it never reaches the disk. */
@@ -262,12 +289,22 @@ public final class BaseMapTiles extends OpenMapTilesProfile {
         return zoom <= LAST_MAJOR_COUNTRY_ZOOM ? "country_major" : null;
     }
 
-    /** A place's name as the map shows it: Latin letters only, English where the place has it. */
-    private static Map<String, Object> label(VectorTile.Feature feature) {
+    /**
+     * A place's names as the map shows them, in Latin letters only: name is English where the place has it, and
+     * name:<language> is there only where it is another.
+     */
+    private Map<String, Object> label(VectorTile.Feature feature) {
         if (!feature.layer().equals("place")) return Map.of();
         Map<String, Object> tags = feature.tags();
         Object name = tags.containsKey("name:nonlatin") ? tags.get("name:latin")
                 : tags.getOrDefault("name_en", tags.get("name"));
-        return name == null ? Map.of() : Map.of("name", name);
+        if (name == null) return Map.of();
+        Map<String, Object> label = new LinkedHashMap<>();
+        label.put("name", name);
+        for (String language : names.languages()) {
+            Object translated = tags.get(LABEL_PREFIX + language);
+            if (translated != null && !translated.equals(name)) label.put("name:" + language, translated);
+        }
+        return label;
     }
 }
