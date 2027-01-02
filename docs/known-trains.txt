@@ -147,6 +147,7 @@ Málaga María Zambrano = 36.7118 -4.4321
 Madrid Chamartín = 40.4722 -3.6824
 Cercedilla = 40.7376 -4.0663
 El Escorial = 40.5854 -4.1324
+Zafra = 38.4139 -6.4052
 València Joaquín Sorolla = 39.4580 -0.3818
 A Coruña = 43.3497 -8.4156
 Bilbao Abando = 43.2597 -2.9275
@@ -455,6 +456,8 @@ Madrid Chamartín - A Coruña: at most 4:30, at least 3 a day | AVE, renfe.com
 Madrid Chamartín - Bilbao Abando: at most 5:30, at least 2 a day | Alvia, renfe.com
 Madrid Atocha - Cercedilla: at most 1:30, at least 12 a day | C8b, hourly, renfe.com
 Madrid Atocha - El Escorial: at most 1:20, at least 13 a day | C8a, hourly, and C10, renfe.com
+El Escorial > Madrid Atocha: leaves 6:15 to 6:30, arrives 7:20 to 7:45, on 5 days a week | 21002, 06:23-07:31, goes on from Chamartín as C10, Renfe's planner, 12 January 2027
+Zafra - Sevilla Santa Justa: at least 2:45 | the train; Renfe's direct bus takes 2:15, renfe.com
 Barcelona Sants - València Nord: at most 3:45, at least 6 a day | Euromed, renfe.com
 # Closed for works, by bus until then: the day is when the line is said to open, else a guess. Once one fails, look whether
 # its trains run again and take the line's hops out of not-rail.txt

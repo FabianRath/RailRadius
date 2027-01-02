@@ -126,6 +126,14 @@ spain;edge;70706|70801
 spain;edge;82100|84104
 spain;edge;84101|84103
 spain;edge;84103|84104
+# Guillarei – O Porriño – Redondela, by bus for about a year from 7 April 2026: the trains Ourense – Vigo-Guixar end at
+# Guillarei. Its hop Redondela – Vigo-Guixar has trains too and stays. Renfe (March 2026), and its list of 11 November
+# 2026, which notes "Bus" for 12607, 12608, 12614 and 12623
+spain;edge;22200|22201
+spain;edge;22201|22300
+# Zafra – Sevilla, the direct buses 17902 and 17907; a real train a day each way stops on the way. Renfe's timetable of 13
+# December 2026 ("por carretera") and its list
+spain;edge;40100|51003
 # Zaragoza – Teruel – Sagunt, since February 2025; the works end in January or February 2027, no date for the trains.
 # aragonplay.es, moncloa.com (21 December 2026)
 spain;edge;04040|67004

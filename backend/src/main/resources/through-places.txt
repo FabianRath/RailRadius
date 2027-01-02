@@ -26,8 +26,8 @@ germany;de:09362:11090;block;RE22
 # DB's board of Köln Hbf
 germany;de:07235:11155;next;luxembourg:000180703009
 # Madrid-Chamartín, where the C2 from Guadalajara becomes the C8 to El Escorial and Cercedilla, checked against Renfe's
-# planner for 12 January 2027. Not C10, whose block follows the vehicle
-spain-cercanias;17000;block;C2,C8a,C8b
+# planner for 12 January 2027; two C8a of the morning, 21002 and 21004, go on as C10
+spain-cercanias;17000;block;C2,C8a,C8b,C10
 # Switzerland, checked on 30 December 2026 and 2 January 2027 against SBB's journey data (transport.opendata.ch), which
 # has the runs the feed cuts here as one train
 # Kerzers, where the S52 also divides for Murten and Neuchâtel
