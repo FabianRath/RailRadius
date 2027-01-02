@@ -16,8 +16,8 @@ DATA=backend/data
 STORE=$DATA/gtfs-store.bin
 # Beside the store, so that each file is moved into place in one step
 NEW=$DATA/new-store
-# The table of moved stations fits one store only, so the old one's makes way with it
-STORE_FILES="gtfs-store.bin gtfs-store.bin.build.json gtfs-store-sanity.json moved-stations.tsv"
+# The table of moved stations fits one store only, so the old one's makes way with it; it is made of the merged ones
+STORE_FILES="gtfs-store.bin gtfs-store.bin.build.json gtfs-store-sanity.json moved-stations.tsv merged-stations.tsv"
 # As start.bat gives the app for a load of all feeds
 HEAP=5g
 # A build of all feeds takes about half a minute, more on a cold disk
