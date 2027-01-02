@@ -111,7 +111,6 @@ station;germany:de:11000:900023201;Berlin Zoologischer Garten
 
 city;bilbao;Bilbao
 station;spain-cercanias:13200;Bilbao-Intermod. Abando Indalecio Prieto
-station;spain-cercanias:05451;Bilbao la Concordia
 station;spain-euskotren:ES:Euskotren:StopPlace:2577:;Zazpikaleak/Casco Viejo-Bilbao
 
 city;birmingham;Birmingham
@@ -939,7 +938,6 @@ station;china:NFF;Nanyang
 
 city;napoli;Napoli
 station;italy:IT::StopPlace:otherTRENITALIA:830009218;Napoli Centrale
-station;italy-eav:6003;Napoli P. Garibaldi
 station;italy-eav:6001;Napoli Porta Nolana
 station;italy-eav:6801;Napoli Montesanto
 
@@ -1322,7 +1320,6 @@ station;germany:000005100065;Warszawa Centralna
 station;poland:33506;Warszawa Zachodnia
 station;poland:38653;Warszawa Wschodnia
 station;poland:36103;Warszawa Gdańska
-station;poland:33571;Warszawa Śródmieście
 
 city;weifang;Weifang
 station;china:WFK;Weifang

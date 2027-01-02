@@ -260,12 +260,23 @@ japan;10714;merge;japan:4089
 
 ## Two stations of a big city that are one interchange
 # Passengers change between them on foot, and the railways' planners send them that way (#398). change-times.txt gives
-# it more than 5 minutes.
+# each but Bilbao more than 5 minutes.
 # Madrid Atocha, the Cercanías station beside the high-speed one
 spain-cercanias;18000;merge;spain:60000
 # Paris Gare du Nord and Saint-Lazare with the RER E's stations Magenta and Haussmann Saint-Lazare
 france-idf;IDFM:478733;merge;france:StopArea:OCE87271007
 france-idf;IDFM:73688;merge;france:StopArea:OCE87384008
+# London: the Elizabeth line's stations at Paddington and Liverpool Street, and Waterloo East over a footbridge
+great-britain;940GZZLUPAC;merge;great-britain:910GPADTON
+great-britain;910GLIVSTLL;merge;great-britain:910GLIVST
+great-britain;910GWLOE;merge;great-britain:910GWATRLMN
+# Napoli Piazza Garibaldi, EAV's station for Pompei and Sorrento, under Napoli Centrale
+italy-eav;6003;merge;italy:IT::StopPlace:otherTRENITALIA:830009218
+# Warszawa Śródmieście and the WKD's terminus, on either side of Warszawa Centralna
+poland;33571;merge;germany:000005100065
+poland-wkd;wsrod;merge;germany:000005100065
+# Bilbao La Concordia, the terminus of the narrow gauge, opposite Abando
+spain-cercanias;05451;merge;spain-cercanias:13200
 
 ## Greece: one station under two IDs, one for each of the feed's two sets of trips (Hellenic Train)
 # The names differ or the places lie up to 2 km apart, so they were not merged, and one of the two had trains only on the

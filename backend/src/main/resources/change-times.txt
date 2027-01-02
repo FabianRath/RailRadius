@@ -57,6 +57,14 @@ station;spain:60000;10
 # transfers.txt of france-idf
 station;france:StopArea:OCE87271007;6
 station;france:StopArea:OCE87384008;7
+# London: what Transport for London's planner allows between the two halves (read on 2 January 2027)
+station;great-britain:910GPADTON;18
+station;great-britain:910GLIVST;10
+station;great-britain:910GWATRLMN;8
+# Warszawa Centralna and Napoli Centrale: the walk to Śródmieście and to EAV's platforms by OSM's router, rounded up, and
+# 2 minutes for the way out
+station;germany:000005100065;8
+station;italy:IT::StopPlace:otherTRENITALIA:830009218;6
 
 ## Austria: OeBB-Infrastruktur, Mindestuebergangszeiten 2027; every other station there takes 5 minutes
 station;austria:Pat:43:3622;4

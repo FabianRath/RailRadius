@@ -442,6 +442,8 @@ Versailles Rive Droite = 48.8096 2.1349
 Paris Saint-Lazare = 48.8767 2.3250
 Fontainebleau-Avon = 48.4161 2.7269
 Provins = 48.5556 3.3025
+London Waterloo = 51.5031 -0.1132
+London Liverpool Street = 51.5188 -0.0814
 
 ## trains
 
@@ -921,6 +923,12 @@ Locarno: one station | the Centovalli line's platforms lie under the square in f
 Čáslav: one station | the line to Třemošnice starts on the other side of the tracks, cd.cz line 236
 
 Madrid Atocha: one station | Cercanías and high-speed trains in one building, adif.es
+London Paddington: one station | the Elizabeth line has its platforms beside the station, tfl.gov.uk
+London Liverpool Street: one station | the Elizabeth line has its platforms under the station, tfl.gov.uk
+London Waterloo: one station | with Waterloo East over a footbridge, tfl.gov.uk
+Napoli Centrale: one station | EAV's Piazza Garibaldi lies under it, seat61.com
+Warszawa Centralna: one station | with Śródmieście and the WKD's terminus by a passage underground, en.wikipedia.org
+Bilbao Abando: one station | La Concordia, the narrow gauge's terminus, stands opposite
 
 # Where a cross-border operator's feed has the station too
 London St Pancras: one station
