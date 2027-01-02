@@ -273,11 +273,40 @@ test('a long legend shows the largest countries and opens to all of them', async
     await expect(entries).toHaveCount(6);
 });
 
+for (const [locale, width] of [['en-GB', 384], ['de-DE', 360]]) {
+    test.describe(`the graph page on a ${width}px phone in ${locale}`, () => {
+        test.use({ locale, viewport: { width, height: 660 }, hasTouch: true, isMobile: true });
+
+        // #535
+        test('has two cells in its bar, and the legend and the caption equally wide at its foot', async ({ page }) => {
+            await openGraph(page);
+            const boxOf = selector => page.locator(selector).boundingBox();
+
+            const label = await boxOf('#graphDepthLabel');
+            const stepper = await boxOf('.graph-bar .stepper');
+            const links = await boxOf('.graph-bar .board-changes');
+            const count = await boxOf('.graph-bar .board-count');
+            expect(label.x + label.width).toBeLessThanOrEqual(stepper.x);
+            expect(Math.abs(label.y + label.height / 2 - stepper.y - stepper.height / 2)).toBeLessThan(2);
+            expect(stepper.x + stepper.width).toBeLessThanOrEqual(links.x + links.width);
+            expect(count.x).toBe(links.x + links.width);
+            expect(count.x + count.width).toBe(width);
+            await expect(page.locator('.graph-bar .board-count')).toHaveCSS('border-left-width', '1px');
+
+            const legend = await boxOf('#graphLegend');
+            const caption = await boxOf('#graphCaption');
+            const view = await boxOf('.graph-view');
+            expect([legend.x, legend.width]).toEqual([caption.x, caption.width]);
+            expect(view.y + view.height - caption.y - caption.height).toBe(caption.x - view.x);
+        });
+    });
+}
+
 for (const locale of ['en-GB', 'de-DE']) {
     test.describe(`the open legend on a small phone in ${locale}`, () => {
         test.use({ locale, viewport: { width: 360, height: 740 }, hasTouch: true, isMobile: true });
 
-        test('leaves the legal link clear of the buttons in the corner', async ({ page }) => {
+        test('is clear of the buttons in the corner', async ({ page }) => {
             const countries = ['AT', 'BE', 'CH', 'CZ', 'DE', 'DK', 'ES', 'FR', 'GB', 'HR', 'HU', 'IT', 'LU', 'NL',
                 'NO', 'PL', 'PT', 'RO', 'SE', 'SI', 'SK', 'AL', 'BA', 'BG', 'BY', 'EE', 'FI', 'GR', 'IE', 'LT', 'LV',
                 'MD', 'ME', 'MK', 'RS', 'RU', 'TR', 'UA', 'US', 'CA', 'MX', 'BR', 'AU', 'NZ', 'JP', 'CN', 'KR', 'IN'];
@@ -296,13 +325,13 @@ for (const locale of ['en-GB', 'de-DE']) {
 
             for (const height of [740, 640]) {
                 await page.setViewportSize({ width: 360, height });
-                const link = await page.locator('.graph-legal').boundingBox();
+                const legend = await page.locator('#graphLegend').boundingBox();
                 const buttons = await page.locator('.page[data-page="graph"] .page-tools button:visible').all();
                 expect(buttons.length).toBeGreaterThanOrEqual(3);
                 for (const button of buttons) {
                     const box = await button.boundingBox();
-                    const apart = link.x >= box.x + box.width || box.x >= link.x + link.width
-                        || link.y >= box.y + box.height || box.y >= link.y + link.height;
+                    const apart = legend.x >= box.x + box.width || box.x >= legend.x + legend.width
+                        || legend.y >= box.y + box.height || box.y >= legend.y + legend.height;
                     expect(apart, `at ${height}px`).toBe(true);
                 }
             }
@@ -356,4 +385,62 @@ test.describe('on a phone', () => {
         await expect(page.locator('#graphCaption strong')).toHaveText(OTHER_NAME);
         await expect(field).not.toBeFocused();
     });
+});
+
+/** Whether a station is drawn within a mouse's reach of the point, which is not always on its dot. */
+function drawnAt(canvas, point) {
+    return canvas.evaluate((element, { x, y }) => {
+        const { left, top, width } = element.getBoundingClientRect();
+        const ratio = element.width / width;
+        const around = element.getContext('2d')
+            .getImageData((x - left - 10) * ratio, (y - top - 10) * ratio, 20 * ratio, 20 * ratio).data;
+        return around.some((value, index) => index % 4 === 3 && value === 255);
+    }, point);
+}
+
+test('a worker draws the whole network anew while it is still being dragged', async ({ page }) => {
+    await offerLayout(page);
+    await page.goto('/graph?view=whole');
+    await expect(page.locator('#graphCaption strong')).toHaveText('Whole network');
+    const station = await findStation(page, OTHER_NAME);
+    const canvas = page.locator('#graphCanvas');
+    const box = await canvas.boundingBox();
+    // Beyond the canvas and the picture's margin, which is less than the canvas's height
+    const out = box.x + box.width - station.x + box.height;
+    // A corner without a station, which would dim the picture
+    const start = { x: box.x + 20, y: box.y + 20 };
+    await page.mouse.move(start.x, start.y);
+    await page.mouse.down();
+    await page.mouse.move(start.x + out, start.y, { steps: 8 });
+    await page.mouse.up();
+    await expect.poll(() => page.workers().some(worker => worker.url().includes('graph-picture-worker'))).toBe(true);
+    // The picture of this view, which no longer has the station, is not told from outside
+    await page.waitForTimeout(500);
+
+    // Back in one drag, pressed at the other corner
+    const other = box.x + box.width - 20;
+    await page.mouse.move(other, start.y);
+    await page.mouse.down();
+    await page.mouse.move(other - out, start.y, { steps: 8 });
+
+    await expect.poll(() => drawnAt(canvas, station)).toBe(true);
+    await page.mouse.up();
+});
+
+test('where no worker can draw on a canvas, the picture of the whole network follows a drag', async ({ page }) => {
+    await page.addInitScript(() => { delete window.OffscreenCanvas; });
+    await offerLayout(page);
+    await page.goto('/graph?view=whole');
+    await expect(page.locator('#graphCaption strong')).toHaveText('Whole network');
+    const station = await findStation(page, OTHER_NAME);
+    const box = await page.locator('#graphCanvas').boundingBox();
+
+    // From a corner without a station, which would dim the picture
+    await page.mouse.move(box.x + 20, box.y + 20);
+    await page.mouse.down();
+    await page.mouse.move(box.x + 80, box.y + 20, { steps: 4 });
+
+    await expect.poll(() => drawnAt(page.locator('#graphCanvas'), { x: station.x + 60, y: station.y })).toBe(true);
+    await page.mouse.up();
+    expect(page.workers().filter(worker => worker.url().includes('graph-picture-worker'))).toEqual([]);
 });

@@ -3,8 +3,8 @@
 // take their place.
 import { fetchLandscapeStations, fetchStation, fetchTiles } from './api.js';
 import { LEVELS, heightScale, nearestStation } from './landscape-field.js';
-import { parseLandscape, reliefBounds, stationLabel, trainsText } from './landscape-page-rules.js';
-import { heightTileOf, landscapeStyle, stationData, trackData } from './landscape-style.js';
+import { parseLandscape, stationLabel, trainsText } from './landscape-page-rules.js';
+import { landscapeStyle, stationData, tileOf, trackData } from './landscape-style.js';
 import { createLandscapeMap, landscapeColours, reliefColours } from './map-landscape.js';
 import { loadMapLibrary } from './map-loading.js';
 import { baseSource } from './map-base.js';
@@ -17,7 +17,6 @@ import { initStationField } from './station-field.js';
 import { isUpdatingTimetables } from './server-status.js';
 import { stationName } from './station-names.js';
 import { fmtNumber, t } from './i18n.js';
-import { escapeHtml } from './util.js';
 
 // Where the trains are: all of Europe, which the grid covers, leaves the mountains too small to see
 const HOME = [[2, 45.5], [15.5, 51.8]];
@@ -29,23 +28,20 @@ const message = document.getElementById('landscapeMessage');
 const stationInput = document.getElementById('landscapeStation');
 const heightInput = document.getElementById('landscapeSlider');
 const wholeButton = document.getElementById('landscapeWhole');
-const page = stage.closest('.page');
 
 let files = null;
-// The worker that serves the height tiles, and the one that loads the finer file meanwhile
+// The worker that serves the map's tiles, and the one that loads the finer file meanwhile
 let worker = null;
 let finer = null;
-// The map, once the coarse relief is painted, and the canvas it shows with its grid's width
+// The map, once the coarse heights are there
 let view = null;
-let canvas = null;
-let shownWidth = 0;
 let library = null;
 // The base map's TileJSON, or null without it
 let baseTiles = null;
 let stations = [];
 let stretches = [];
 let field = null;
-// Height tiles the map waits for: what was asked and how to resolve it, by its number
+// Tiles the map waits for: what was asked and how to resolve it, by its number
 const pendingTiles = new Map();
 let tileCount = 0;
 // Set once the visitor has picked a station, which the address's then must not override
@@ -54,8 +50,6 @@ let stationsFailed = false;
 let shown = false;
 // The station that came along from another page and waits for the stations
 let arrived = null;
-// The theme changed while another page was shown
-let repaintPending = false;
 
 /**
  * `pending` is the pending /api/landscape, `names` resolves once station names are set and `stationId` is that of a
@@ -77,7 +71,7 @@ export async function initLandscapePage(pending, names, stationId = null) {
     }
     baseTiles = fetchTiles('base');
     library = loadMapLibrary();
-    // Caught where it is awaited, with the first relief
+    // Caught where it is awaited, with the first heights
     library.catch(() => {});
     worker = startWorker(files.coarse.path);
     showStations(names);
@@ -85,70 +79,64 @@ export async function initLandscapePage(pending, names, stationId = null) {
 
 /** The page is shown again: with a station that came along (#467), or as it was left. */
 export function showLandscapeAgain(stationId) {
-    if (repaintPending) repaint();
     if (!stationId) return;
     arrived = stationId;
     // Else once the stations are there
     if (field) openArrived();
 }
 
-/** A worker that loads the heights file at `path`, paints it and serves its height tiles. */
+/** A worker that loads the heights file at `path` and serves its height and relief tiles. */
 function startWorker(path) {
     const started = new Worker(new URL('./relief-worker.js', import.meta.url), { type: 'module' });
     started.onerror = event => showFailure(new Error(event.message || 'The relief worker did not start'));
     started.onmessage = ({ data }) => {
         if (data.error) showFailure(new Error(data.error));
-        else if (data.heights) receiveTile(data);
-        else showRelief(data, started).catch(showFailure);
+        else if (data.loaded) showHeights(started).catch(showFailure);
+        else receiveTile(data);
     };
     started.postMessage({ path, colours: reliefColours() });
     return started;
 }
 
-/** Without a first relief there is no page; a later failure leaves the coarse one. */
+/** Without first heights there is no page; a later failure leaves the coarse one. */
 async function showFailure(error) {
     console.error('Landscape failed:', error);
     if (view) showMessage(t('landscape.coarseOnly'));
     else showMessage(t(await isUpdatingTimetables() ? 'landscape.updating' : 'landscape.failed'));
 }
 
-/** A painted relief: the first makes the map, a finer one takes its place, the same size again is a new theme. */
-async function showRelief({ grid, relief }, from) {
+/** A worker has its heights: the first makes the map, a finer one takes its place. */
+async function showHeights(from) {
     await library;
-    const isRepaint = grid.width === shownWidth;
-    if (!isRepaint) canvas = document.createElement('canvas');
-    canvas.width = grid.width;
-    canvas.height = grid.height;
-    canvas.getContext('bitmaprenderer').transferFromImageBitmap(relief);
-    shownWidth = grid.width;
-    if (isRepaint) view.recolour(landscapeColours());
-    else if (view) takeOver(from, grid);
-    else createView(grid);
+    if (view) takeOver(from);
+    else createView();
 }
 
-/** The finer file's worker takes over: it gets the tiles still waited for, and its picture goes onto the map. */
-function takeOver(from, grid) {
+/** The finer file's worker takes over: it gets the tiles still waited for, and the shown ones are asked for again. */
+function takeOver(from) {
     worker.terminate();
     worker = from;
     finer = null;
     pendingTiles.forEach(({ request }) => worker.postMessage(request));
-    view.refine(canvas, reliefBounds(grid));
+    view.refine();
 }
 
-function createView(grid) {
+function createView() {
+    // The theme may have changed since the worker started
+    worker.postMessage({ colours: reliefColours() });
     try {
         view = createLandscapeMap(stage, {
-            style: landscapeStyle({ bounds: reliefBounds(grid), relief: canvas, colours: landscapeColours() }),
+            style: landscapeStyle({ colours: landscapeColours() }),
             home: HOME,
-            loadTile: loadHeightTile,
+            loadTile,
             heightFactor: () => Number(heightInput.value),
             labelAt,
             onPick: station => remember(station),
-            attribution: `<a href="${escapeHtml(t('about.legalPage'))}">${escapeHtml(t('map.legal'))}</a>`,
             locale: {
                 'NavigationControl.ZoomIn': t('map.zoomIn'), 'NavigationControl.ZoomOut': t('map.zoomOut'),
-                'NavigationControl.ResetBearing': t('landscape.north'), 'Map.Title': t('landscape.map'),
+                'Map.Title': t('landscape.map'),
             },
+            viewTitles: { fromAbove: t('landscape.fromAbove'), tilt: t('landscape.tilt') },
         });
     } catch (error) {
         console.error('The landscape\'s map could not be made:', error);
@@ -162,12 +150,8 @@ function createView(grid) {
     wholeButton.disabled = false;
     heightInput.addEventListener('input', view.updateHeight);
     wholeButton.addEventListener('click', view.showHome);
-    new MutationObserver(() => {
-        // Painting and uploading all of Europe's cells waits until the page is shown
-        if (page.inert) repaintPending = true;
-        else repaint();
-    }).observe(document.documentElement, { attributeFilter: ['data-theme'] });
-    // Only then, so that neither painting the full file nor cutting the tracks into tiles delays the first view
+    new MutationObserver(repaint).observe(document.documentElement, { attributeFilter: ['data-theme'] });
+    // Only then, so that neither loading the full file nor cutting the tracks into tiles delays the first view
     view.whenShown(() => {
         shown = true;
         performance.mark('landscape-shown');
@@ -176,10 +160,11 @@ function createView(grid) {
     });
 }
 
+/** The workers get the new colours before the map asks them for its tiles again. */
 function repaint() {
-    repaintPending = false;
     worker.postMessage({ colours: reliefColours() });
     finer?.postMessage({ colours: reliefColours() });
+    view.recolour(landscapeColours());
 }
 
 /** Loads the stations and tracks, which join the relief when both are there, and opens the field to them. */
@@ -272,17 +257,16 @@ function labelAt(place, kmPerPx, pointer) {
     return station && { ...stationLabel(station), station };
 }
 
-function loadHeightTile(url) {
-    const [z, x, y] = heightTileOf(url);
+function loadTile(url) {
     return new Promise(resolve => {
-        const request = { tile: tileCount++, z, x, y };
+        const request = { tile: tileCount++, ...tileOf(url) };
         pendingTiles.set(request.tile, { request, resolve });
         worker.postMessage(request);
     });
 }
 
-function receiveTile({ tile, heights }) {
-    pendingTiles.get(tile)?.resolve(heights);
+function receiveTile({ tile, image }) {
+    pendingTiles.get(tile)?.resolve(image);
     pendingTiles.delete(tile);
 }
 

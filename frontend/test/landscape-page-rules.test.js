@@ -1,16 +1,12 @@
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { test } from 'node:test';
-import { elevationTile, reliefPixels } from '../js/landscape-field.js';
-import { decodeHeights, parseLandscape, reliefBounds, stationLabel, trainsText } from '../js/landscape-page-rules.js';
+import { elevationTile, reliefTile } from '../js/landscape-field.js';
+import { decodeHeights, parseLandscape, stationLabel, trainsText } from '../js/landscape-page-rules.js';
 import { setLanguage } from '../js/i18n.js';
 
 // The server's test writes exactly this file (LandscapeFileTest)
 const SAMPLE = '../../backend/src/test/resources/landscape-heights-sample.json';
-
-// Web Mercator from 0 to 1 over the world, as the grid lies
-const mercatorX = longitude => (longitude + 180) / 360;
-const mercatorY = latitude => 0.5 - Math.log(Math.tan(Math.PI / 4 + latitude * Math.PI / 360)) / (2 * Math.PI);
 
 async function sample() {
     const recording = JSON.parse(await readFile(new URL(SAMPLE, import.meta.url), 'utf8'));
@@ -36,31 +32,8 @@ test('heights held in steps read as the heights they are', async () => {
 
     const colours = Array.from({ length: 7 }, (_, level) => [level * 30, 100, 200 - level * 20]);
     const heightOf = trains => Math.sqrt(trains / field.busiest);
-    assert.deepEqual(reliefPixels(field, colours, heightOf, 0, 3), reliefPixels(floats, colours, heightOf, 0, 3));
+    assert.deepEqual(reliefTile(field, colours, heightOf, 0, 0, 0), reliefTile(floats, colours, heightOf, 0, 0, 0));
     assert.deepEqual(elevationTile(field, 0, 0, 0), elevationTile(floats, 0, 0, 0));
-});
-
-test('a relief painted in parts is the relief painted at once', async () => {
-    const { field } = await sample();
-    const colours = Array.from({ length: 7 }, (_, level) => [level * 30, 100, 200 - level * 20]);
-    const heightOf = trains => Math.sqrt(trains / field.busiest);
-    const parts = [reliefPixels(field, colours, heightOf, 0, 2), reliefPixels(field, colours, heightOf, 2, 1)];
-
-    assert.deepEqual(Uint8ClampedArray.from([...parts[0], ...parts[1]]), reliefPixels(field, colours, heightOf, 0, 3));
-});
-
-test('the picture starts half a cell before the first sample, so both sizes lie alike', () => {
-    const fine = { left: 0.5, top: 0.3, cell: 0.001, width: 8, height: 4 };
-    const coarse = { ...fine, cell: 0.004, width: 2, height: 1 };
-
-    for (const grid of [fine, coarse]) {
-        const [[west, south], [east, north]] = reliefBounds(grid);
-        const close = (actual, expected) => assert.ok(Math.abs(actual - expected) < 1e-12, `${actual} ${expected}`);
-        close(mercatorX(west), grid.left - grid.cell / 2);
-        close(mercatorX(east), grid.left - grid.cell / 2 + grid.width * grid.cell);
-        close(mercatorY(north), grid.top - grid.cell / 2);
-        close(mercatorY(south), grid.top - grid.cell / 2 + grid.height * grid.cell);
-    }
 });
 
 test('the stations file becomes stations and tracks of places', () => {

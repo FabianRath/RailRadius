@@ -82,8 +82,9 @@
         <!-- On phones js/page-view.js moves these over the shown page's view -->
         <div class="site-tools" id="siteTools">
             <div class="maplibregl-ctrl-group">
-                <button type="button" class="about-open" id="aboutOpen" aria-label="About the data"
-                        data-i18n-aria-label="about.open" aria-haspopup="dialog"><span data-icon="info"></span></button>
+                <button type="button" class="about-open" id="aboutOpen" aria-label="About, legal notice and privacy"
+                        title="About, legal notice and privacy" data-i18n-aria-label="about.open" data-i18n-title="about.open"
+                        aria-haspopup="dialog"><span data-icon="info"></span></button>
             </div>
             <div class="maplibregl-ctrl-group">
                 <button type="button" id="themeToggle"></button>
@@ -258,10 +259,6 @@
                         <div class="notice map-notice" id="mapNotice" role="status" hidden>
                             <p data-i18n="map.unavailable">The map can't be shown right now. Reached stations are listed
                                 instead.</p>
-                            <div class="map-notice-actions">
-                                <a href="legal.html" data-i18n-href="about.legalPage"
-                                    data-i18n="map.legal">Legal notice &amp; privacy</a>
-                            </div>
                         </div>
                         <div class="notice" id="updatingNotice" role="status" data-i18n="notice.updating" hidden>
                             Updating timetables. Search works again in a moment.
@@ -398,9 +395,6 @@
                     <div class="notice" id="landscapeMessage" role="status" hidden></div>
                 </div>
                 <div class="page-tools"></div>
-                <!-- The map's attribution holds it too, once there is a map -->
-                <a class="landscape-legal" href="legal.html" data-i18n-href="about.legalPage"
-                   data-i18n="map.legal">Legal notice &amp; privacy</a>
             </main>
         </div>
 
@@ -459,8 +453,6 @@
                         <ul class="graph-legend" id="graphLegend" data-i18n-aria-label="graph.countries"></ul>
                         <div class="graph-caption" id="graphCaption" role="status"></div>
                     </div>
-                    <a class="graph-legal" href="legal.html" data-i18n-href="about.legalPage"
-                       data-i18n="map.legal">Legal notice &amp; privacy</a>
                 </div>
             </main>
         </div>
@@ -470,6 +462,9 @@
                 <h2 class="about-title" id="aboutTitle" data-i18n="about.title">About the data</h2>
                 <button type="button" class="board-close" id="aboutClose" aria-label="Close" data-i18n-aria-label="about.close">×</button>
             </div>
+            <!-- The one way to it from the pages: above both tabs, so that nobody has to scroll for it -->
+            <p class="about-legal"><a href="legal.html" data-i18n-href="about.legalPage"
+                    data-i18n="about.legal">Legal notice and privacy policy</a></p>
             <div class="dialog-tabs" role="tablist">
                 <button type="button" class="dialog-tab is-active" role="tab" aria-selected="true"
                         data-tab="about" data-i18n="about.tabAbout">About</button>
@@ -487,8 +482,6 @@
                 </p>
                 <div class="board-label" data-i18n="about.countries">Covered countries</div>
                 <ul class="about-countries" id="aboutCountries"></ul>
-                <p class="about-text about-legal"><a href="legal.html" data-i18n-href="about.legalPage"
-                        data-i18n="about.legal">Legal notice and privacy policy</a></p>
             </section>
             <section data-view="sources" role="tabpanel" hidden>
                 <p class="about-text" data-i18n="sources.intro">

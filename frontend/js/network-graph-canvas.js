@@ -1,6 +1,7 @@
 // Paints a laid-out part of the graph page's graph (#466) on its canvas and finds what a pointer is on. A part
 // brings its stations' degrees, colours, links and positions, the view that places them and the station it is
-// around (`centre`, -1 for the whole network, which is around none).
+// around (`centre`, -1 for the whole network, which is around none), and the colours to draw it in (`ink`, readInk).
+// drawPart also runs in a worker (graph-picture-worker), so it reads nothing off the page.
 import { labelCandidates, nearestNode, uncrowdedLabels } from './network-graph-rules.js';
 import { cssVar } from './util.js';
 
@@ -29,16 +30,23 @@ const WHOLE_LABEL_CLEARANCE_PX = 60;
 // A station with this many links or more, and the centre, are named in bold.
 const HUB_DEGREE = 4;
 
+/** The theme's colours for drawPart: of the links between groups, of each group, of outlines and of text. */
+export function readInk() {
+    return {
+        link: cssVar('--graph-link'), groups: [...GRAPH_COLOURS, OTHER_COLOUR].map(cssVar),
+        outline: cssVar('--board'), text: cssVar('--text'),
+    };
+}
+
 /**
- * Draws a laid-out part over the cleared canvas of `size`, dimming all but `hoveredNode` (-1 for none) and its
- * neighbours. `nameOf(node)` names the part's stations.
+ * Draws a laid-out part's links and stations over the cleared canvas of `size`, dimming all but `hoveredNode` (-1 for
+ * none) and its neighbours.
  */
-export function drawPart(context, size, part, hoveredNode, nameOf) {
+export function drawPart(context, size, part, hoveredNode) {
     const focus = focusOf(part, hoveredNode);
-    drawLinks(context, part, focus);
-    const visible = drawStations(context, size, part, focus);
+    drawLinks(context, size, part, focus);
+    drawStations(context, size, part, focus);
     drawCentre(context, part);
-    drawLabels(context, part, focus, visible, nameOf);
 }
 
 /** The node a pointer is on with its neighbours, which stay bright while everything else dims. */
@@ -48,29 +56,30 @@ function focusOf(part, node) {
     return { node, nodes: new Set([node, ...neighbours.subarray(offsets[node], offsets[node + 1])]) };
 }
 
-function drawLinks(context, part, focus) {
+function drawLinks(context, size, part, focus) {
     // A link inside one group takes its colour, a link between groups the neutral link colour
-    const palette = [cssVar('--graph-link'), ...paletteOf()];
+    const palette = [part.ink.link, ...part.ink.groups];
     part.linkGroups.forEach((pairs, group) => {
-        strokeLinks(context, part, pairs, palette[group], focus ? DIMMED_ALPHA : LINK_ALPHA, 1);
+        strokeLinks(context, size, part, pairs, palette[group], focus ? DIMMED_ALPHA : LINK_ALPHA, 1);
     });
     if (focus) {
         const pairs = [...focus.nodes].flatMap(node => node === focus.node ? [] : [focus.node, node]);
-        strokeLinks(context, part, pairs, cssVar('--text'), 1, FOCUS_LINK_PX);
+        strokeLinks(context, size, part, pairs, part.ink.text, 1, FOCUS_LINK_PX);
     }
 }
 
-/** The groups' colours in order, that of the stations without one last. */
-function paletteOf() {
-    return [...GRAPH_COLOURS, OTHER_COLOUR].map(cssVar);
-}
-
-/** Strokes the links given as consecutive index pairs in one path. */
-function strokeLinks(context, part, pairs, colour, alpha, widthPx) {
+/** Strokes the links given as consecutive index pairs in one path, without those wholly beside the canvas. */
+function strokeLinks(context, size, part, pairs, colour, alpha, widthPx) {
     context.beginPath();
     for (let link = 0; link < pairs.length; link += 2) {
-        context.moveTo(screenX(part, pairs[link]), screenY(part, pairs[link]));
-        context.lineTo(screenX(part, pairs[link + 1]), screenY(part, pairs[link + 1]));
+        const fromX = screenX(part, pairs[link]);
+        const fromY = screenY(part, pairs[link]);
+        const toX = screenX(part, pairs[link + 1]);
+        const toY = screenY(part, pairs[link + 1]);
+        if (fromX < 0 && toX < 0 || fromY < 0 && toY < 0 || fromX > size.width && toX > size.width
+            || fromY > size.height && toY > size.height) continue;
+        context.moveTo(fromX, fromY);
+        context.lineTo(toX, toY);
     }
     context.globalAlpha = alpha;
     context.strokeStyle = colour;
@@ -79,24 +88,18 @@ function strokeLinks(context, part, pairs, colour, alpha, widthPx) {
     context.globalAlpha = 1;
 }
 
-/** Draws the stations in view by colour, the focused ones over the dimmed rest, and returns those in view. */
+/** Draws the stations in view by colour, the focused ones over the dimmed rest. */
 function drawStations(context, size, part, focus) {
-    const palette = paletteOf();
-    const visible = [];
+    const palette = part.ink.groups;
     // The stations in view by colour, apart from the hovered one; its neighbours are filled over the dimmed rest
     const rest = palette.map(() => []);
     const neighbours = palette.map(() => []);
-    for (let node = 0; node < part.nodes.length; node++) {
-        const radius = radiusOf(part, node);
-        const x = screenX(part, node);
-        const y = screenY(part, node);
-        if (x < -radius || y < -radius || x > size.width + radius || y > size.height + radius) continue;
-        visible.push(node);
+    for (const node of stationsIn(size, part)) {
         if (node === focus?.node) continue;
         const byColour = focus?.nodes.has(node) ? neighbours : rest;
         byColour[part.colours[node]].push(node);
     }
-    const outline = cssVar('--board');
+    const { outline } = part.ink;
     palette.forEach((colour, index) => {
         fillStations(context, part, rest[index], colour, outline, focus ? DIMMED_ALPHA : 1);
         fillStations(context, part, neighbours[index], colour, outline, 1);
@@ -107,6 +110,17 @@ function drawStations(context, size, part, focus) {
         context.shadowBlur = HOVER_GLOW_PX;
         fillStations(context, part, [focus.node], colour, outline, 1);
         context.shadowBlur = 0;
+    }
+}
+
+/** The stations of which something lies on a canvas of `size`. */
+function stationsIn(size, part) {
+    const visible = [];
+    for (let node = 0; node < part.nodes.length; node++) {
+        const radius = radiusOf(part, node);
+        const x = screenX(part, node);
+        const y = screenY(part, node);
+        if (x >= -radius && y >= -radius && x <= size.width + radius && y <= size.height + radius) visible.push(node);
     }
     return visible;
 }
@@ -143,21 +157,34 @@ function drawCentre(context, part) {
     if (centre < 0) return;
     context.beginPath();
     context.arc(screenX(part, centre), screenY(part, centre), radiusOf(part, centre) + CENTRE_RING_PX, 0, 2 * Math.PI);
-    context.strokeStyle = cssVar('--text');
+    context.strokeStyle = part.ink.text;
     context.lineWidth = 2;
     context.stroke();
 }
 
-/** Names the hovered station and its neighbours, else the best-linked stations in view, skipping any name that
- * would overlap one with more priority: the hovered station, the centre, then by links. */
-function drawLabels(context, part, focus, visible, nameOf) {
+/**
+ * The names a canvas of `size` may show, the first with priority: the hovered station and its neighbours, else the
+ * best-linked stations in view. `nameOf(node)` names the part's stations.
+ */
+export function placeNames(context, size, part, hoveredNode, nameOf) {
     // Named at every zoom: without hover, names are how a station is told apart
-    const candidates = labelCandidates(visible, part.degrees, focus, part.centre, MAX_LABELS);
+    const candidates = labelCandidates(stationsIn(size, part), part.degrees, focusOf(part, hoveredNode), part.centre,
+        MAX_LABELS);
     const font = cssVar('--font-ui');
-    const labels = candidates.map(node => {
+    return candidates.map(node => {
         context.font = labelFont(part, node, font);
         const name = nameOf(node);
-        const halfWidth = context.measureText(name).width / 2;
+        return { node, name, halfWidth: context.measureText(name).width / 2 };
+    });
+}
+
+/**
+ * Draws the names of placeNames under their stations at the part's view, skipping any that would overlap one with more
+ * priority: the hovered station, the centre, then by links.
+ */
+export function drawNames(context, part, hoveredNode, names) {
+    const font = cssVar('--font-ui');
+    const labels = names.map(({ node, name, halfWidth }) => {
         const x = screenX(part, node);
         const y = screenY(part, node) + radiusOf(part, node) + LABEL_GAP_PX;
         const box = { left: x - halfWidth, top: y, right: x + halfWidth, bottom: y + LABEL_LINE_PX };
@@ -168,10 +195,10 @@ function drawLabels(context, part, focus, visible, nameOf) {
     // A halo in the background colour keeps a name readable over the links behind it
     context.lineJoin = 'round';
     context.lineWidth = LABEL_HALO_PX;
-    context.strokeStyle = cssVar('--board');
-    context.fillStyle = cssVar('--text');
+    context.strokeStyle = part.ink.outline;
+    context.fillStyle = part.ink.text;
     // A hovered station's neighbours are asked for, so all that fit are named
-    const clearance = part.centre < 0 && !focus ? WHOLE_LABEL_CLEARANCE_PX : 0;
+    const clearance = part.centre < 0 && hoveredNode < 0 ? WHOLE_LABEL_CLEARANCE_PX : 0;
     for (const index of uncrowdedLabels(labels.map(label => label.box), clearance)) {
         const { node, name, x, y } = labels[index];
         context.font = labelFont(part, node, font);

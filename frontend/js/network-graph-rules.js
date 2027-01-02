@@ -56,6 +56,51 @@ export function movedPicture(from, to, { width, height }) {
     };
 }
 
+// The worker's picture of the whole network reaches this share of the canvas's shorter side beyond each edge, so a
+// swipe finds it there until the next picture comes
+const MARGIN_SHARE = 0.5;
+// 24 MB a picture, else it is drawn less fine
+const MAX_PICTURE_PIXELS = 6e6;
+// A picture is drawn anew once it is stretched this much, or a quarter of its margin is used up
+const MAX_PICTURE_STRETCH = 1.2;
+
+/** The margin of the worker's picture for a canvas of `size`, a whole number of device pixels. */
+export function pictureMargin({ width, height }, pixelRatio) {
+    return Math.round(MARGIN_SHARE * Math.min(width, height) * pixelRatio) / pixelRatio;
+}
+
+/** The pixels per CSS pixel of a picture of this size: the screen's, unless that takes too much memory. */
+export function pictureRatio(width, height, pixelRatio) {
+    return Math.min(pixelRatio, Math.sqrt(MAX_PICTURE_PIXELS / (width * height)));
+}
+
+/**
+ * Whether the picture asked for last (`asked`: { view, hovered, width, height, led }, null for none) no longer does
+ * for `now`: while a finger or button is `held`, small moves and zooms are left to the picture; at rest it is exact,
+ * so one drawn ahead (`led`) is drawn again.
+ */
+export function needsPicture(asked, now, margin, held) {
+    if (!asked || ['hovered', 'width', 'height'].some(key => asked[key] !== now[key])) return true;
+    const stretch = now.view.scale / asked.view.scale;
+    const moved = Math.max(Math.abs(now.view.offsetX - asked.view.offsetX),
+        Math.abs(now.view.offsetY - asked.view.offsetY));
+    if (!held) return asked.led || stretch !== 1 || moved > 0;
+    return stretch > MAX_PICTURE_STRETCH || stretch < 1 / MAX_PICTURE_STRETCH || moved > margin / 4;
+}
+
+/**
+ * The view to draw during a pan: ahead of `view` by as much as it moved since `before`, the view at the last request,
+ * at most half the margin. In whole CSS pixels, so that the picture stays sharp.
+ */
+export function ledView(view, before, margin) {
+    if (view.scale !== before.scale) return view;
+    const ahead = distance => Math.round(Math.max(-margin / 2, Math.min(margin / 2, distance)));
+    return {
+        ...view, offsetX: view.offsetX + ahead(view.offsetX - before.offsetX),
+        offsetY: view.offsetY + ahead(view.offsetY - before.offsetY),
+    };
+}
+
 /** The node nearest the layout point (x, y) within `maxDistance`, else -1. */
 export function nearestNode(positions, x, y, maxDistance) {
     let nearest = -1;

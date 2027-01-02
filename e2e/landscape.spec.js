@@ -40,7 +40,7 @@ test('the page shows the coarse terrain and then the full one, and nothing of th
     await expect(page.locator('#landscapeCount')).toHaveText(/^[1-9]\d*$/);
     await expect(page.locator('#landscapeScale li')).toHaveCount(7);
     await expect(page.locator('#landscapeMessage')).toBeHidden();
-    await expect(page.locator('.maplibregl-ctrl-attrib')).toContainText('Legal notice');
+    await expect(page.locator('.maplibregl-ctrl-attrib')).toContainText('OpenStreetMap');
     await expect(page.locator('#themeToggle')).toBeVisible();
     await expect(page.locator('#searchInput')).toBeHidden();
     expect(requests.filter(path => OTHER_PAGES.test(path))).toEqual([]);
@@ -68,6 +68,64 @@ test('a station found by the field is flown to and named, and the address follow
 
     await expect(page.locator('.station-hover')).toHaveText(`${NAME}: 7 trains a day`);
     await expect(page).toHaveURL(new RegExp(`/landscape\\?from=${ID}$`));
+});
+
+/** Keeps the page's map in window.landscapeMap. */
+async function exposeMap(page) {
+    await page.route('**/js/map-landscape.js', async route => {
+        const response = await route.fetch();
+        const body = (await response.text()).replace('retryLettersOnMove(landscape);',
+            'window.landscapeMap = landscape; $&');
+        await route.fulfill({ response, body });
+    });
+}
+
+test('the mountains follow the zoom while it runs, without the terrain being built anew', async ({ page }) => {
+    await exposeMap(page);
+    await openLandscape(page);
+
+    // Below z6.2, where the mountains grow
+    const frames = await page.evaluate(() => new Promise(resolve => {
+        const map = window.landscapeMap;
+        map.jumpTo({ zoom: 5.8 });
+        const terrain = map.terrain;
+        const seen = [];
+        const look = () => {
+            if (map.isZooming()) seen.push({ height: map.terrain.exaggeration, same: map.terrain === terrain });
+        };
+        map.on('render', look);
+        map.once('zoomend', () => {
+            map.off('render', look);
+            resolve(seen);
+        });
+        map.easeTo({ zoom: 4.8, duration: 1000, essential: true });
+    }));
+
+    expect(frames.every(({ same }) => same)).toBe(true);
+    // One height all along without following; a slow machine draws only a few frames
+    expect(new Set(frames.map(({ height }) => height)).size).toBeGreaterThan(1);
+    await page.locator('#landscapeSlider').fill('0');
+    expect(await page.evaluate(() => window.landscapeMap.getTerrain())).toBeNull();
+});
+
+test('the button under the zoom buttons looks from above and back', async ({ page }) => {
+    await exposeMap(page);
+    await openLandscape(page);
+    const button = page.locator('.maplibregl-ctrl-compass');
+    const view = () => page.evaluate(() => [window.landscapeMap.getPitch(), window.landscapeMap.getBearing()]
+        .map(Math.round));
+
+    await expect(button).toHaveAccessibleName('View from above, north up');
+    await button.click();
+    await expect.poll(view).toEqual([0, 0]);
+    await expect(button).toHaveAccessibleName('Tilt the view');
+    await button.click();
+    await expect.poll(view).toEqual([55, -12]);
+    await expect(button).toHaveAttribute('title', 'View from above, north up');
+    // A second press during the turn goes on from where it leads
+    await button.click();
+    await button.click();
+    await expect.poll(view).toEqual([55, -12]);
 });
 
 test('an address with a station opens at it', async ({ page }) => {
@@ -127,7 +185,6 @@ test('without the files the page says so', async ({ page }) => {
     await page.goto('/landscape');
 
     await expect(page.locator('#landscapeMessage')).toContainText('ready yet');
-    await expect(page.locator('.landscape-legal')).toBeVisible();
 });
 
 test('without WebGL the page says so', async ({ page }) => {
@@ -154,8 +211,56 @@ test('a theme switched while the page is open repaints it', async ({ page }) => 
     await expect.poll(async () => light.equals(await picture())).toBe(false);
 });
 
+/** The middle of the map, once it has stopped changing: the workers have answered and the map has drawn it. */
+async function settledPicture(page) {
+    const take = () => page.screenshot({ clip: { x: 540, y: 320, width: 200, height: 200 } });
+    let picture = await take();
+    await expect.poll(async () => {
+        await page.waitForTimeout(1000);
+        const last = picture;
+        picture = await take();
+        return picture.equals(last);
+    }, { timeout: 30_000 }).toBe(true);
+    return picture;
+}
+
+// The relief is painted in the workers, which have to hear of a theme however far they are
+for (const size of ['coarse', 'full']) {
+    test(`a theme switched while the ${size} heights load ends up on the relief`, async ({ page }) => {
+        const info = await (await page.request.get(INFO_PATH)).json();
+        // Without the full heights the coarse relief stays, and no later worker paints over a wrong colour
+        if (size === 'coarse') await page.route(`**${info.full.path}`, route => route.abort());
+        const answer = await holdBack(page, `**${info[size].path}`);
+        const asked = page.waitForRequest(`**${info[size].path}`);
+
+        await page.goto('/landscape');
+        // Its worker runs, and has the colours from before the switch
+        await asked;
+        await page.locator('#themeToggle').click();
+        await answer();
+        await expect(page.locator('#landscapeStation')).toBeEnabled({ timeout: 30_000 });
+        const switched = await settledPicture(page);
+
+        // The theme is kept, so this is the page as it looks when painted in it from the start
+        await openLandscape(page);
+
+        expect(switched.equals(await settledPicture(page))).toBe(true);
+    });
+}
+
 test.describe('on a phone', () => {
     test.use({ viewport: { width: 384, height: 660 }, hasTouch: true, isMobile: true });
+
+    // MapLibre hears a tap twice, which would tilt the view and take it back at once
+    test('one tap on the button under the zoom buttons looks from above, the next one back', async ({ page }) => {
+        await openLandscape(page);
+        const button = page.locator('.maplibregl-ctrl-compass');
+
+        await button.tap();
+        await expect(button).toHaveAccessibleName('Tilt the view');
+        await button.tap();
+        await expect(button).toHaveAccessibleName('View from above, north up');
+    });
 
     test('a tap names the station under the finger', async ({ page }) => {
         // Flat, so the station the view is centred on lies in the middle of the map

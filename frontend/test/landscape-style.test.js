@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
-    BASE_SOURCE, baseLayers, exaggerationAt, heightTileOf, landscapeStyle, stationData, trackData, WATER_LAYERS,
+    BASE_SOURCE, baseLayers, exaggerationAt, HEIGHT_SOURCE, isFromAbove, landscapeStyle, nextView, RELIEF_SOURCE,
+    stationData, tileOf, trackData, WATER_LAYERS,
 } from '../js/landscape-style.js';
 
 test('the mountains grow as the map zooms out, up to a limit', () => {
@@ -15,18 +16,38 @@ test('the height slider scales the mountains down to flat', () => {
     assert.equal(exaggerationAt(0, 7), 0);
 });
 
-test('reads the tile out of its URL', () => {
-    assert.deepEqual(heightTileOf('landscape://7/68/44'), [7, 68, 44]);
+const OPENING = { pitch: 55, bearing: -12 };
+const ABOVE = { pitch: 0, bearing: 0 };
+
+test('a press on a tilted or turned view looks from above with north up, and the next goes back', () => {
+    for (const view of [{ pitch: 70, bearing: 40 }, { pitch: 0, bearing: 90 }, { pitch: 30, bearing: 0 }]) {
+        const first = nextView(view, null, OPENING);
+        assert.deepEqual(first.to, ABOVE);
+        assert.deepEqual(nextView(first.to, first.before, OPENING).to, view);
+    }
 });
 
-test('every layer has its source and the relief covers the bounds', () => {
-    const style = landscapeStyle({ bounds: [[9, 46], [17, 49]], relief: null, colours: {} });
+test('a view from above without one from before tilts to the opening view', () => {
+    assert.deepEqual(nextView(ABOVE, null, OPENING).to, OPENING);
+    assert.ok(isFromAbove({ pitch: 0.2, bearing: -0.3 }));
+    assert.ok(!isFromAbove({ pitch: 0, bearing: 5 }));
+});
+
+test('a tile\'s URL says which tile it is, of the relief or of the heights', () => {
+    const { sources } = landscapeStyle({ colours: {} });
+    const urlOf = source => sources[source].tiles[0].replace('{z}/{x}/{y}', '7/68/44');
+
+    assert.deepEqual(tileOf(urlOf(RELIEF_SOURCE)), { relief: true, z: 7, x: 68, y: 44 });
+    assert.deepEqual(tileOf(urlOf(HEIGHT_SOURCE)), { relief: false, z: 7, x: 68, y: 44 });
+});
+
+test('every layer has its source', () => {
+    const style = landscapeStyle({ colours: {} });
     for (const { source } of style.layers.filter(layer => layer.source)) assert.ok(style.sources[source], source);
-    assert.deepEqual(style.sources.relief.coordinates, [[9, 49], [17, 49], [17, 46], [9, 46]]);
 });
 
 test('the base map joins under the tracks and names, its borders those on land', () => {
-    const ids = landscapeStyle({ bounds: [[9, 46], [17, 49]], relief: null, colours: {} }).layers.map(({ id }) => id);
+    const ids = landscapeStyle({ colours: {} }).layers.map(({ id }) => id);
     const layers = baseLayers({ water: 'blue', border: 'grey' });
 
     assert.deepEqual(layers.map(([{ id }, under]) => [id, under]),
