@@ -77,13 +77,12 @@ test.describe('in German', () => {
 
 test('names that are late show once they come', async ({ page }) => {
     const sendHubs = await holdBack(page, HUBS_URL);
-    // Without a map, so that only the list asks for names
+    // Without a map the list opens by itself, and only it asks for names
     await page.route(BASE_MAP_URL, route => route.abort());
     await openForm(page);
     await searchFromStart(page);
     await expectStationsReached(page);
 
-    await page.locator('#resultsSection').click();
     await expect(page.locator('#resultListCount')).toHaveText('Loading station names…');
     await expect(page.locator('#resultListRows .result-row')).toHaveCount(0);
     await sendHubs();

@@ -57,7 +57,7 @@ let sheetCover = () => 0;
  * getSelectedStation resolves to the station the form names (id, latitude, longitude, …) or null; resultsChanged
  * receives the shown query's stations by stop id each time they change, also while its search still runs. It is the
  * live map: read it, don't keep a copy of it per call, as a search with full data streams tens of thousands of stations.
- * coveredPx gives how far a bottom sheet covers the map, which the view after a search keeps clear of.
+ * coveredPx gives how far a phone's card covers the map, which the view after a search keeps clear of.
  */
 export function initReachability(getSelectedStation, resultsChanged, coveredPx) {
     onResultsChange = resultsChanged;

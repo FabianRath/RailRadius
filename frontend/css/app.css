@@ -1282,6 +1282,13 @@ input[type="number"]::-webkit-inner-spin-button {
     border-bottom: 1px solid var(--line);
 }
 
+/* Only on phones, where the journey is a card and a page */
+.journey-to-map,
+.journey-trains,
+.journey-open {
+    display: none;
+}
+
 .train-badge {
     display: inline-block;
     padding: 0 6px;
@@ -1343,7 +1350,7 @@ input[type="number"]::-webkit-inner-spin-button {
 }
 
 /* The open journey panel covers the map's right edge: its buttons and attribution move to the panel's left.
-   Below 768px the panel is a bottom sheet and they stay put. */
+   Below 768px the panel is a card at the map's foot, and only the attribution moves, above it. */
 @media (width >= 768px) {
     .board-main:has(.journey:not([hidden])) :is(.maplibregl-ctrl-top-right, .maplibregl-ctrl-bottom-right) {
         right: var(--journey-width);
@@ -1755,7 +1762,7 @@ input[type="number"]::-webkit-inner-spin-button {
     touch-action: none;
 }
 
-/* Where the buttons go on phones; above the journey column, which covers the map from below */
+/* Where the buttons go on phones */
 .page-tools {
     position: absolute;
     top: 12px;
@@ -1766,9 +1773,11 @@ input[type="number"]::-webkit-inner-spin-button {
     gap: 10px;
 }
 
-/* Under the search map's zoom buttons */
+/* Under the search map's zoom buttons, and under the journey's card, whose close button a phone held sideways would
+   else have behind them */
 .page[data-page="search"] .page-tools {
     top: 80px;
+    z-index: 7;
 }
 
 .page-tools .site-tools {
@@ -2491,7 +2500,7 @@ body.legal-page {
     }
 }
 
-/* The journey column becomes a bottom sheet over the full-size map */
+/* The journey column becomes a card at the map's foot, or a page over the whole screen (#404) */
 @media (width < 768px) {
     /* The landscape's brand and count share the first row with less height */
     .landscape-bar .board-count .board-digits {
@@ -2658,6 +2667,120 @@ body.legal-page {
         max-height: 60%;
         border-left: 0;
         border-top: 3px solid var(--accent);
+    }
+
+    .journey.is-page {
+        position: fixed;
+        inset: 0;
+        max-height: none;
+        border-top: 0;
+    }
+
+    /* What the page covers takes no tap and no screen reader's focus either */
+    body:has(.page:not([inert]) .journey.is-page:not([hidden])) :is(.site-strip, .board-bar, .map-area) {
+        visibility: hidden;
+    }
+
+    .journey.is-page .journey-head {
+        padding: 8px 18px 8px 8px;
+    }
+
+    .journey.is-page .journey-to-map {
+        display: inline-flex;
+        padding: 0 14px 0 8px;
+        font-size: 16px;
+    }
+
+    .journey.is-page :is(#stationDetailsBack, #stationDetailsClose) {
+        display: none;
+    }
+
+    .journey.is-page .journey-summary {
+        padding-top: 10px;
+    }
+
+    /* The card: the close button beside the station's name, the way back to the list beside the one to the journey */
+    .journey:not(.is-page) {
+        display: grid;
+        grid-template: minmax(0, 1fr) auto / auto minmax(0, 1fr) auto;
+        row-gap: 10px;
+        padding: 10px 14px 14px;
+    }
+
+    .journey:not(.is-page) .journey-head {
+        display: contents;
+    }
+
+    .journey:not(.is-page) .journey-eyebrow,
+    .journey:not(.is-page) .journey-table,
+    .journey:not(.is-page) .journey-local-name,
+    .journey:not(.is-page) .journey-note ~ .journey-note {
+        display: none;
+    }
+
+    .journey:not(.is-page) #stationDetailsBody {
+        grid-area: 1 / 1 / 2 / -1;
+        display: grid;
+        align-content: start;
+        gap: 8px;
+    }
+
+    .journey:not(.is-page) .board-close {
+        grid-area: 1 / 3;
+        align-self: start;
+        z-index: 1;
+        background: var(--board-2);
+    }
+
+    .journey:not(.is-page) .journey-back {
+        grid-area: 2 / 1;
+        margin-right: 10px;
+        padding: 0 14px 0 8px;
+        font-size: 16px;
+    }
+
+    .journey:not(.is-page) :is(.journey-summary, .journey-note) {
+        padding: 0;
+        border: 0;
+        background: none;
+        font-size: 14px;
+    }
+
+    /* Clear of the close button */
+    .journey:not(.is-page) .journey-summary {
+        padding-right: 54px;
+    }
+
+    .journey:not(.is-page) .journey-dest {
+        margin-top: 0;
+    }
+
+    .journey:not(.is-page) .journey-trains {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 4px;
+        color: var(--muted);
+    }
+
+    .journey:not(.is-page) .journey-open {
+        grid-area: 2 / 2 / 3 / -1;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        gap: 8px;
+        height: 44px;
+        border: 0;
+        border-radius: var(--radius);
+        background: var(--text);
+        color: var(--board);
+        font: italic 600 17px var(--font-ui);
+        cursor: pointer;
+    }
+
+    /* station-details.js measures the card */
+    .map-area .maplibregl-ctrl-bottom-right {
+        bottom: var(--card-height, 0);
     }
 
     .map-notices {

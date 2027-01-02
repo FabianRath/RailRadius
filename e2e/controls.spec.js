@@ -2,52 +2,14 @@
 // when the server or the engine fails.
 import { expect, test } from '@playwright/test';
 import {
-    DESTINATION, expectStationsReached, holdBack, openJourneyToDestination, openPage, pickStart, searchFromStart,
-    searchOnServer, START_ID, START_NAME, STREAM_PATH, watchSearches
+    DESTINATION, dotPosition, expectStationsReached, holdBack, openJourneyToDestination, openPage, pickStart, placeOf,
+    searchFromStart, searchOnServer, START_ID, START_NAME, STREAM_PATH, watchMap, watchSearches
 } from './helpers.js';
 
 const DEEP_LINK = `/?from=${START_ID}&transfers=2`;
 const NETWORK_NOTE = 'Network reach: shows where the tracks connect';
 // Reached directly, on a journey that does not pass the destination
 const OTHER_DESTINATION = 'Alpha North';
-
-/**
- * Keeps the page's map in window.testMap, taken at its next fit (a journey picked from the list), so a test can find
- * stations on it without the app exposing anything.
- */
-async function watchMap(page) {
-    await page.evaluate(async () => {
-        const url = performance.getEntriesByType('resource').map(entry => entry.name)
-            .find(name => name.endsWith('/maplibre-gl.mjs'));
-        const { Map } = await import(url);
-        const fitBounds = Map.prototype.fitBounds;
-        Map.prototype.fitBounds = function (...args) {
-            window.testMap = this;
-            return fitBounds.apply(this, args);
-        };
-    });
-}
-
-/** Where the station lies, asked by name: the list knows one the server sent by number (#481) by a key, not its ID. */
-async function placeOf(page, name) {
-    return (await (await page.request.get('/api/station-labels')).json()).find(station => station.name === name);
-}
-
-/** Where the station's drawn dot lies on the screen, once the map has come to rest with it; key: its dot's. */
-async function dotPosition(page, name, key) {
-    const station = await placeOf(page, name);
-    const find = () => page.evaluate(({ lngLat, id }) => {
-        const map = window.testMap;
-        const point = map.project(lngLat);
-        const drawn = !map.isMoving() && map.queryRenderedFeatures(point).some(feature =>
-            feature.layer.type === 'circle' && feature.properties.stopId === id
-                && feature.layer.paint['circle-opacity'] !== 0);
-        const box = map.getCanvas().getBoundingClientRect();
-        return drawn ? { x: box.left + point.x, y: box.top + point.y } : null;
-    }, { lngLat: [station.longitude, station.latitude], id: key });
-    await expect.poll(find).not.toBeNull();
-    return find();
-}
 
 /** The stations with a visible dot in view. */
 function drawnStations(page) {
