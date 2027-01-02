@@ -8,6 +8,8 @@ import com.railradius.service.SearchRequestValidator.SearchRequest;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 
 import java.nio.file.Path;
 import java.time.LocalDate;
@@ -425,6 +427,48 @@ class ReachabilityServiceTest {
 
         assertThat(find(reached, "eta:H4")).isEmpty();
         assertThat(find(reached, "eta:H8")).isEmpty();
+    }
+
+    // #400: HT5 as the train of HT2 (FEW) on 4 other days, on which it leaves 40 min later and ends elsewhere
+    @Test
+    void aRegularTrainIsKeptOnTheFewDaysItsTimesAreAltered(@TempDir Path dir) throws Exception {
+        TransitGraph graph = GtfsTestFixtures.loadEdited(dir, "eta", file -> file
+                .replace("HR,RARE,HT5,499", "HR,SPLITA,HT5,479"));
+
+        assertThat(find(query(graph, "eta:H1", 0, 0, 180), "eta:H4")).isPresent();
+    }
+
+    // HT5 on 4 days on which the daily HT1 of its number runs too: no altered train, but one more
+    @Test
+    void aRareTrainBesideTheRegularOneOfItsNumberIsDropped(@TempDir Path dir) throws Exception {
+        TransitGraph graph = GtfsTestFixtures.loadEdited(dir, "eta", file -> file
+                .replace("HR,RARE,HT5,499", "HR,SPLITA,HT5,469"));
+
+        assertThat(find(query(graph, "eta:H1", 0, 0, 180), "eta:H4")).isEmpty();
+    }
+
+    // HT6 and HT7 are one train of 8 days, here on two routes as Switzerland publishes it; without HT10, HT9 is rare
+    @Test
+    void theDaysOfATrainAreCountedOverItsRoutes(@TempDir Path dir) throws Exception {
+        TransitGraph graph = GtfsTestFixtures.loadEdited(dir, "eta", file -> file
+                .replace("HR,ER,NJ,Eta Night,2", "HR,ER,NJ,Eta Night,2\nHR2,ER,NJ,Eta Night,2")
+                .replace("HR,SPLITB,HT7", "HR2,SPLITB,HT7").replace("HR,SPLITB,HT10,\n", ""));
+        ReachableStation split = find(query(graph, "eta:H1", 0, 0, 180), "eta:H5").orElseThrow();
+
+        assertThat(split.getLegs()).extracting(JourneyLeg::getTrainNumber).containsExactly("481");
+        assertThat(split.getRunningDays().getDayCount()).isEqualTo(8);
+    }
+
+    // HT8 has no number; HT9 and HT10 of its line leave H1 at 15:00 on 8 days
+    @ParameterizedTest
+    @CsvSource({"15:10:00, true", "15:11:00, false"})
+    void aRareTrainOfALineWithoutNumbersIsKeptWithinTenMinutesOfTheUsualOne(String departure, boolean kept,
+                                                                            @TempDir Path dir) throws Exception {
+        TransitGraph graph = GtfsTestFixtures.loadEdited(dir, "eta", file -> file
+                .replace("HT8,14:00:00,14:00:00", "HT8," + departure + "," + departure)
+                .replace("HT8,14:30:00,14:30:00", "HT8,15:40:00,15:40:00"));
+
+        assertThat(find(query(graph, "eta:H1", 0, 0, 180), "eta:H6").isPresent()).isEqualTo(kept);
     }
 
     // ZT1 (weekdays, 52 days) is 20 min slower than ZT7 (weekends, 24 days)

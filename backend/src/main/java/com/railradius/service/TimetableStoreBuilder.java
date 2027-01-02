@@ -33,7 +33,10 @@ final class TimetableStoreBuilder {
     static LaidOut laidOut(MergedTrips merged) {
         TimetableStore.Parts parts = parts(merged);
         int[] minRunningDays = merged.trips().stream().mapToInt(MergedTrips.Trip::minRunningDays).toArray();
-        return new LaidOut(parts, regularDepartures(parts, eventTrips(parts.tripFirstEvent()), minRunningDays));
+        long[] regular = regularDepartures(parts, eventTrips(parts.tripFirstEvent()), minRunningDays);
+        RegularCalls.mark(regular, parts, merged.trips());
+        RegularCalls.markLines(regular, parts, merged.trips());
+        return new LaidOut(parts, regular);
     }
 
     private static TimetableStore.Parts parts(MergedTrips merged) {
@@ -151,7 +154,8 @@ final class TimetableStoreBuilder {
      * Per event: whether all trips leaving its station at its time together run on enough days for its trip's feed
      * ({@link RareTrainFilter#runsOftenEnough}). A variant can match its regular train at the first stop and leave a
      * later one at another time on a few days only (B33: Snälltåget NT from Berlin at 21:07 on 4 days, the regular
-     * ones at 20:53, 21:06 and 21:09); a ride must not continue from such a stop. Equal times are next to each other
+     * ones at 20:53, 21:06 and 21:09); a ride must not continue from such a stop, unless {@link RegularCalls} finds it is the regular one at an altered
+     * time. Equal times are next to each other
      * in a station's departures, so each such group is checked once.
      */
     private static long[] regularDepartures(TimetableStore.Parts parts, int[] evTrip, int[] minRunningDays) {
