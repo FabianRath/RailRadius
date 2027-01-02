@@ -89,6 +89,7 @@ Package `com.railradius.<sub>` lives in `backend/src/main/java/com/railradius/<s
 | `MapNamesController` | controller | The files of station names by area under `/tiles/names` (#481), outside the public API |
 | `LandscapeController` | controller | `/api/landscape` and its files (#464) |
 | `VersionedFileResponse` | controller | The answer with a file named by its version, cached for a year; 404 without the file: gzipped ones (the browser data's, the landscape's, the names' JSON) and plain ones (the packed names); `negotiated` sends a Brotli file beside a gzipped one to a client that takes it (the browser data) |
+| `UnreadableParameters` | controller | Answers a request whose parameters Tomcat refuses to read: 400 for bytes that are no character in UTF-8, 413 for a form that is too large |
 | `AdminController` | controller | Admin API under `/api/admin`: session, cache and usage statistics, timetable loads |
 | `AdminFeedController` | controller | `/api/admin/feeds`: feed downloads and alerts |
 | `AdminDebugController` | controller | `/api/admin/debug`: the debug overlay and the landscape |
