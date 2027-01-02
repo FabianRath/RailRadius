@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Builds the base map's tiles (#479): water, ice, rivers, borders and one name per place, from zoom 0 to 14.
+# Builds the base map's tiles (#479): water, ice, rivers, borders and the places' names, from zoom 0 to 14.
 # - no argument: the dev area (Austria, Hungary, Slovakia) into backend/data/base-tiles.pmtiles, from its Geofabrik
 #   extracts, downloaded when missing.
 # - world: the whole world into the same file. This takes a night. It is built area by area (scripts/base-tiles/
@@ -12,6 +12,7 @@
 # of the map scripts (RAIL_TILES_WORK, default backend/data/osm-rail/), where what is missing is downloaded. With
 # --sources nothing is downloaded and nothing in that folder is changed but the extract, when a planet.osm.pbf beside it
 # is newer. Intermediate files and the log go into <work dir>/base-tiles/.
+# All need backend/data/station-names.json (scripts/station-names.sh), which has the cities' German names (#572).
 # --only <area>,... (world) builds just these areas and stops.
 # Needs Java 25, Node, osmium-tool and, to write the extract, Maven.
 # Usage: scripts/base-tiles.sh [world|small] [--sources <folder>] [--only <area>,...]
@@ -40,6 +41,8 @@ WARM_SECONDS=60
 AREAS=${BASE_TILES_AREAS:-scripts/base-tiles/areas.txt}
 OUT=backend/data/base-tiles.pmtiles
 SMALL=backend/data/base-tiles-small.pmtiles
+# The cities' names in the page's other languages
+NAMES=backend/data/station-names.json
 
 usage() { echo "Usage: scripts/base-tiles.sh [world|small] [--sources <folder>] [--only <area>,...]" >&2; exit 2; }
 kind=dev
@@ -111,6 +114,8 @@ else
   require mvn "Maven"
 fi
 
+[[ -f "$NAMES" ]] || stop "$NAMES is missing, which scripts/station-names.sh writes"
+
 disk_gb=$OTHER_DISK_GB memory_mb=$OTHER_MEMORY_MB
 if [[ "$kind" == world ]]; then disk_gb=$WORLD_DISK_GB memory_mb=$WORLD_MEMORY_MB; fi
 [[ "$kind" != small ]] || memory_mb=1000
@@ -136,7 +141,7 @@ fi
 up_to_date() { [[ -f "$1" && "$(cat "$1.from" 2> /dev/null)" == "$2" ]]; }
 minutes_since() { echo "$(( ($(date +%s) - $1 + 30) / 60 )) min"; }
 code_state() { sha256sum "$@" | cut -c1-16 | tr '\n' ' '; }
-PROFILE="planetiler $PLANETILER_VERSION $(code_state scripts/base-tiles/BaseMapTiles.java scripts/base-tiles/EdgeCut.java)"
+PROFILE="planetiler $PLANETILER_VERSION $(code_state scripts/base-tiles/{BaseMapTiles,EdgeCut,PlaceNames}.java "$NAMES")"
 
 # watch <pid> <log> <tmp>: while Planetiler runs, ends it after too many errors, and reads the files it looks up at
 # random into the disk's cache in one go, again and again as other things push them out: on a hard disk that takes a
@@ -167,7 +172,7 @@ planetiler() {
   java -Xmx$HEAP -XX:ActiveProcessorCount=3 --enable-native-access=ALL-UNNAMED -cp "$(native_path "$jar")" \
     scripts/base-tiles/BaseMapTiles.java \
     --sources="$(native_path "$(dirname "$natural_earth")")" --osm="$(native_path "$osm")" \
-    --out="$(native_path "${out%.pmtiles}.part.pmtiles")" --tmpdir="$(native_path "$tmp")" \
+    --names="$NAMES" --out="$(native_path "${out%.pmtiles}.part.pmtiles")" --tmpdir="$(native_path "$tmp")" \
     --only-layers=water,waterway,landcover,boundary,place --fetch-wikidata=false --use-wikidata=false \
     --color=false --force "$@" > "$log" 2>&1 &
   running=$!

@@ -2,7 +2,7 @@
 # Checks scripts/base-tiles.sh (#479) with Planetiler and osmium stubbed out: that it stops before the first long step
 # when something is missing, goes on where it stopped, and puts the world's file in place only when every area is there.
 # The joining of the parts and the hole check have their own tests (base-tiles-join-test.mjs). Needs Node. With Java 25
-# and the Planetiler jar a build has downloaded, it also checks that joining water keeps its islands.
+# and the Planetiler jar a build has downloaded, it also checks that joining water keeps its islands, and the German names.
 # Usage: scripts/test/base-tiles-test.sh
 source "$(dirname "$0")/lib.sh"
 command -v node > /dev/null || fail "Node is needed"
@@ -58,6 +58,10 @@ touch "$sources/natural_earth_vector.sqlite.zip"
 ! run world --sources "$sources" || fail "went on without the sea polygons"
 says "water-polygons-split-3857.zip is missing"
 touch "$sources/water-polygons-split-3857.zip"
+! run world --sources "$sources" || fail "went on without the cities' names"
+says "station-names.json is missing"
+mkdir -p "$repo/backend/data"
+echo '{}' > "$repo/backend/data/station-names.json"
 ! JAVA_VERSION=21.0.1 run world --sources "$sources" || fail "went on with Java 21"
 says "STOPPED before the build began: Java 25 is needed"
 free_disk 46
@@ -99,11 +103,14 @@ jar=${RAIL_TILES_WORK:-backend/data/osm-rail}/planetiler-0.10.2.jar
 if [[ -f "$jar" ]] && java -version 2>&1 | grep -q 'version "25'; then
   jar=$(native "$jar") classes=$(native "$dir/classes") between=:
   [[ "$jar" != ?:* ]] || between=';'
-  javac -nowarn -cp "$jar" -d "$classes" scripts/base-tiles/BaseMapTiles.java scripts/base-tiles/EdgeCut.java \
+  javac -nowarn -cp "$jar" -d "$classes" scripts/base-tiles/{BaseMapTiles,EdgeCut,PlaceNames}.java \
+    scripts/test/base-tiles-names.java \
     > "$dir/out" 2>&1 || fail "the profile does not compile: $(cat "$dir/out")"
   java -cp "$classes$between$jar" scripts/test/base-tiles-joined.java > "$dir/out" 2>&1 \
     || fail "the joining of water: $(cat "$dir/out")"
+  java -cp "$classes$between$jar" BaseTilesNames > "$dir/out" 2>&1 \
+    || fail "the names in German: $(cat "$dir/out")"
 else
-  echo "base-tiles: no Planetiler jar with Java 25, the joining of water is not checked"
+  echo "base-tiles: no Planetiler jar with Java 25, the joining of water and the names are not checked"
 fi
 echo "base-tiles: OK"

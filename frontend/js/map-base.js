@@ -2,6 +2,7 @@
 // (#482) whose layers hold only what is drawn here, so none of them needs a filter. A plain base map without clutter,
 // in the page's colours. DOM-free, so node --test can import it.
 import { MAP_GLYPHS_URL } from './config.js';
+import { getLanguage } from './i18n.js';
 import { cssVar } from './util.js';
 
 // MapLibre gives each GeoJSON tile the points up to 128 px beyond its edges too, on every zoom level, and draws none of
@@ -40,7 +41,7 @@ const STATE_BORDER_PAINT = { 'line-blur': 0.4, 'line-dasharray': [2, 2],
     'line-width': ['interpolate', ['exponential', 1.3], ['zoom'], 3, 1, 22, 15] };
 const COUNTRY_BORDER_PAINT = { 'line-blur': ['interpolate', ['linear'], ['zoom'], 0, 0.4, 22, 4],
     'line-width': ['interpolate', ['exponential', 1.1], ['zoom'], 3, 1, 22, 20] };
-const LABEL = { 'text-field': ['get', 'name'], 'text-font': ['Noto Sans Regular'], 'text-transform': 'uppercase' };
+const LABEL = { 'text-font': ['Noto Sans Regular'], 'text-transform': 'uppercase' };
 const CITY_LABEL = { ...LABEL, 'text-anchor': ['step', ['zoom'], 'left', 8, 'center'], 'text-justify': 'left',
     'text-offset': [0.5, 0.2] };
 const CITY_HALO = { 'text-halo-width': 1, 'text-halo-blur': 1 };
@@ -150,7 +151,10 @@ function railLayers() {
 
 // The last is placed first, so a country's name wins a collision with a city's
 function labelLayers() {
-    const label = (id, maxzoom, layout, paint) => baseLayer(id, 'symbol', { maxzoom, layout, paint });
+    // A name in another language than English is there only where it is another one
+    const text = ['coalesce', ['get', `name:${getLanguage()}`], ['get', 'name']];
+    const label = (id, maxzoom, layout, paint) =>
+        baseLayer(id, 'symbol', { maxzoom, layout: { 'text-field': text, ...layout }, paint });
     return [
         label('city', 14, { ...CITY_LABEL, 'text-size': 10 }, CITY_HALO),
         label('city_large', 12, { ...CITY_LABEL, 'text-size': 14 }, CITY_HALO),
