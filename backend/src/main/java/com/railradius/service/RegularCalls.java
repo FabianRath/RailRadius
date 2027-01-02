@@ -10,9 +10,10 @@ import java.util.Set;
 /**
  * Decides which departures are regular for a trip that runs on few days itself, as works alter a regular train's times
  * or way for some days (#400). {@link TimetableStoreBuilder} takes a departure as regular if trains leave the station
- * at its time on enough days. That is not enough for such a trip: one moved by some minutes leaves at a time of its
- * own, and one diverted to another station can leave it in the same minute as a train that has nothing to do with it.
- * So where its number names one train, it is regular where that train calls on enough days, at whatever times.
+ * at its time on enough days; a train moved by some minutes leaves at a time of its own, so where the trip's number
+ * names one train, it is regular too where that train calls on enough days, at whatever times. A trip that starts where
+ * its train hardly ever calls is a diverted one, and regular only there: it can leave another station in the same
+ * minute as a train that has nothing to do with it.
  */
 final class RegularCalls {
 
@@ -28,12 +29,17 @@ final class RegularCalls {
             if (RareTrainFilter.runsOftenEnough(rare.days(), rare.minRunningDays())) continue;
             Map<Integer, TrainDays> stations = train(rare).map(daysByStation::get).orElse(null);
             if (stations == null) continue;
-            for (int event = parts.tripFirstEvent()[trip]; event < parts.tripFirstEvent()[trip + 1]; event++) {
-                TrainDays days = stations.get(parts.evStation()[event]);
-                if (!hasLeg(parts, event) || !days.isOneTrain()) continue;
+            int first = parts.tripFirstEvent()[trip];
+            TrainDays atStart = stations.get(parts.evStation()[first]);
+            boolean isDiverted = atStart.isOneTrain() && !atStart.isRegularTrain(rare.minRunningDays());
+            for (int event = first; event < parts.tripFirstEvent()[trip + 1]; event++) {
+                if (!hasLeg(parts, event)) continue;
                 long bit = 1L << event;
-                if (days.isRegularTrain(rare.minRunningDays())) regular[event / Long.SIZE] |= bit;
-                else regular[event / Long.SIZE] &= ~bit;
+                if (stations.get(parts.evStation()[event]).isRegularTrain(rare.minRunningDays())) {
+                    regular[event / Long.SIZE] |= bit;
+                } else if (isDiverted) {
+                    regular[event / Long.SIZE] &= ~bit;
+                }
             }
         }
     }
