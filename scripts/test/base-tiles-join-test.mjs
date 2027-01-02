@@ -6,7 +6,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { after, test } from 'node:test';
 import zlib from 'node:zlib';
-import { readAreas } from '../base-tiles/areas.mjs';
+import { boxesOf, readAreas } from '../base-tiles/areas.mjs';
 import { findHoles } from '../base-tiles/check.mjs';
 import { join, segmentsOf } from '../base-tiles/join.mjs';
 import { Archive, BROTLI, tileId, tileOf, Writer, zoomStart } from '../base-tiles/pmtiles.mjs';
@@ -118,6 +118,15 @@ test('the areas of the world hold every tile of zoom 6 once', () => {
     assert.throws(() => readAreas(file), /No area holds tile 6\/32\/0/);
     fs.writeFileSync(file, 'west 0 32 0 63\neast 32 63 0 63\n');
     assert.throws(() => readAreas(file), /Tile 6\/32\/0 is in west and east/);
+});
+
+// Florence lost its rank: it lies just east of an area's edge at 11.25°, Natural Earth's point of it just west
+test('an area reads what lies up to 50 km beyond its tiles, but for the end of the world', () => {
+    const fiftyKilometers = 50_000 / 40_075_017 * 360;
+    const [west, south, east, north] = boxesOf({ x0: 34, x1: 63, y0: 21, y1: 27 }).tiles;
+
+    assert.ok(west <= 11.25 - fiftyKilometers && south <= 21.9432 - fiftyKilometers && north >= 52.4828 + fiftyKilometers);
+    assert.equal(east, 180);
 });
 
 test('each tile below zoom 6 comes from the area of its zoom 6 tile', () => {
