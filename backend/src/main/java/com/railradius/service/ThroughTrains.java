@@ -159,11 +159,16 @@ final class ThroughTrains {
                 byte access = trip.access(stop);
                 if (stop == part.first() && i > 0) {
                     Section before = sections.get(i - 1);
-                    access = accessAtCut(before.trip(), before.end(), trip, stop);
+                    access = meetsAtOneStation(before, part) ? accessAtCut(before.trip(), before.end(), trip, stop)
+                            : (byte) (access & StopAccess.NO_BOARDING);
                 }
                 joinedTrips.addStop(trip.station(stop), arrival,
                         later(trip.departureSeconds(stop), part.dayShift()), inPart(part, access));
                 arrival = later(trip.arrivalSeconds(stop + 1), part.dayShift());
+                legRouteNames.add(trip.routeName());
+            }
+            if (i + 1 < sections.size() && !meetsAtOneStation(part, sections.get(i + 1))) {
+                arrival = addHop(part, sections.get(i + 1), arrival);
                 legRouteNames.add(trip.routeName());
             }
         }
@@ -171,6 +176,20 @@ final class ThroughTrains {
         joinedTrips.addStop(tail.trip().station(tail.end()), arrival, TimetableStore.NO_LEG,
                 inPart(tail, tail.trip().access(tail.end())));
         joinedTrips.setLegRouteNames(joined, legRouteNames);
+    }
+
+    private static boolean meetsAtOneStation(Section part, Section next) {
+        return part.trip().station(part.end()) == next.trip().station(next.first());
+    }
+
+    /**
+     * The part's last stop, where it goes on to the next one's first station ({@link ThroughPlaces.NextStation});
+     * returns when it arrives there. Neither feed says when it leaves the one or reaches the other.
+     */
+    private int addHop(Section part, Section next, int arrival) {
+        joinedTrips.addStop(part.trip().station(part.end()), arrival, arrival,
+                (byte) (part.trip().access(part.end()) & StopAccess.NO_ALIGHTING));
+        return later(next.trip().departureSeconds(next.first()), next.dayShift());
     }
 
     /** Nobody boards in a copy: who is there boards the trip itself. */

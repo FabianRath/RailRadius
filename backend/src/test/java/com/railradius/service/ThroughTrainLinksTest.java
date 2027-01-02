@@ -8,6 +8,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.BitSet;
 import java.util.List;
+import java.util.stream.IntStream;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.tuple;
@@ -35,6 +36,84 @@ class ThroughTrainLinksTest {
         trip("chi:2", "200", "B 9:46, C 11:00");
 
         assertThat(links()).containsExactly("phi:1>chi:1");
+    }
+
+    // The night train Berlin-Wien stands in Břeclav from 3:52 to 5:49
+    @Test
+    void aNightTrainOfOneFeedStopsUpToTwoHours() {
+        trip("phi:1", "100", "A 23:00, B 25:00");
+        trip("phi:2", "100", "B 3:00, C 4:00");
+        trip("phi:3", "200", "A 23:00, B 25:00");
+        trip("phi:4", "200", "B 3:01, C 4:00");
+        trip("phi:5", "300", "A 23:00, B 29:00");
+        trip("phi:6", "300", "B 6:00, C 7:00");
+        trip("phi:7", "400", "A 23:00, B 25:00");
+        trip("chi:1", "400", "B 3:00, C 4:00");
+
+        assertThat(links()).containsExactly("phi:1>phi:2");
+    }
+
+    @Test
+    void anInSeatTransferMayTakeThreeHours() {
+        Trip first = trip("phi:1", "100", "A 8:00, B 9:00");
+        Trip second = trip("chi:1", "200", "B 12:00, C 13:00");
+        Trip later = trip("chi:2", "300", "B 12:01, D 13:00");
+
+        assertThat(found(seat(first, second, second.days()), seat(first, later, later.days())))
+                .extracting(link -> trips.get(link.to()).tripId()).containsExactly("chi:1");
+    }
+
+    // F and G are next to each other in the tests' through-places.txt, E and F are not
+    @Test
+    void partsThatMeetBetweenTwoListedStationsAreOneTrainEitherWay() {
+        trip("phi:1", "100", "A 8:00, F 9:00");
+        trip("chi:1", "100", "G 9:10, H 10:00");
+        trip("chi:2", "200", "I 8:00, G 9:00");
+        trip("phi:2", "200", "F 9:05, B 10:00");
+        trip("phi:3", "300", "A 8:00, F 9:00");
+        trip("chi:3", "300", "G 9:11, H 10:00");
+        trip("phi:4", "400", "A 8:00, E 9:00");
+        trip("chi:4", "400", "F 9:05, H 10:00");
+
+        assertThat(links()).containsExactlyInAnyOrder("phi:1>chi:1", "chi:2>phi:2");
+    }
+
+    // phi:2 is another feed's part from F on, so on its days the train is not chi:1 too
+    @Test
+    void whereAnotherPartStartsAtTheLastStationTheTrainGoesOnWithThat() {
+        trip("phi:1", "100", "A 8:00, F 9:00", days(0, 20));
+        trip("phi:2", "100", "F 9:01, G 9:08, H 10:00", days(0, 5));
+        trip("chi:1", "100", "G 9:08, H 10:00", days(0, 20));
+
+        assertThat(found()).extracting(link -> trips.get(link.to()).tripId(), link -> link.days().dayCount())
+                .containsExactlyInAnyOrder(tuple("phi:2", 5), tuple("chi:1", 15));
+    }
+
+    @Test
+    void partsOfATrainThatAnotherFeedHasWholeStayApartOnItsDays() {
+        trip("phi:1", "100", "A 8:00, F 9:00", days(0, 20));
+        trip("phi:2", "100", "G 9:08, H 10:00", days(0, 20));
+        trip("chi:1", "100", "A 8:00, F 9:00/9:01, G 9:07/9:08, H 10:00", days(0, 5));
+
+        assertThat(found()).extracting(link -> trips.get(link.to()).tripId(), link -> link.days().dayCount())
+                .containsExactly(tuple("phi:2", 15));
+    }
+
+    // Neither part says when the train leaves F or reaches G
+    @Test
+    void aTrainJoinedBetweenTwoStationsCallsAtBoth() {
+        trip("phi:1", "100", "A 8:00, B 8:30, F 9:00");
+        trip("chi:1", "100", "G 9:08, H 10:00");
+
+        Trip train = joined().getFirst();
+
+        assertThat(train.tripId()).isEqualTo("phi:1+chi:1");
+        assertThat(IntStream.range(0, train.stopCount())
+                .mapToObj(stop -> network.station(train.station(stop)).getName()))
+                .containsExactly("A", "B", "F", "G", "H");
+        assertThat(train.departureSeconds(2)).isEqualTo(seconds("9:00", 1));
+        assertThat(train.arrivalSeconds(3)).isEqualTo(seconds("9:08", 0));
+        assertThat(train.departureSeconds(3)).isEqualTo(seconds("9:08", 1));
     }
 
     @Test

@@ -36,6 +36,10 @@ Milano Centrale = 45.4871 9.2048
 Paris Gare de Lyon = 48.8449 2.3735
 Brig = 46.3189 7.9882
 Zermatt = 46.0246 7.7481
+Montreux = 46.4359 6.9104
+Interlaken Ost = 46.6911 7.8703
+Biel/Bienne = 47.1329 7.2429
+La Chaux-de-Fonds = 47.0984 6.8260
 Chur = 46.8534 9.5285
 St. Moritz = 46.4978 9.8452
 Tirano = 46.2152 10.1668
@@ -68,6 +72,8 @@ Westerland (Sylt) = 54.9069 8.3106
 Frankfurt Flughafen Fernbf = 50.0528 8.5700
 Stuttgart Hbf = 48.7841 9.1816
 Nürnberg Hbf = 49.4456 11.0830
+Koblenz Hbf = 50.3509 7.5883
+Flughafen München = 48.3538 11.7861
 Leipzig Hbf = 51.3452 12.3820
 Freiburg Hbf = 47.9977 7.8416
 Amsterdam Centraal = 52.3792 4.8994
@@ -131,6 +137,8 @@ Madrid Atocha = 40.4060 -3.6898
 Sevilla Santa Justa = 37.3919 -5.9753
 Málaga María Zambrano = 36.7118 -4.4321
 Madrid Chamartín = 40.4722 -3.6824
+Cercedilla = 40.7376 -4.0663
+El Escorial = 40.5854 -4.1324
 València Joaquín Sorolla = 39.4580 -0.3818
 A Coruña = 43.3497 -8.4156
 Bilbao Abando = 43.2597 -2.9275
@@ -288,6 +296,9 @@ Basel SBB - Milano Centrale: at most 4:40, at least 2 a day | EC, sbb.ch
 Zürich HB - Paris Gare de Lyon: at most 4:20, at least 4 a day | TGV Lyria, tgv-lyria.com
 Genève - Paris Gare de Lyon: at most 3:35, at least 5 a day | TGV Lyria, tgv-lyria.com
 Brig - Zermatt: at most 1:50, at least 14 a day | Matterhorn Gotthard Bahn, mgbahn.ch
+Montreux - Interlaken Ost: at most 3:30, at least 3 a day | GoldenPass Express, changes its gauge at Zweisimmen, mob.ch
+St. Moritz - Zermatt: at most 8:50, on 5 days a week | Glacier Express, not from mid October to early December, glacierexpress.ch
+Biel/Bienne - La Chaux-de-Fonds: at most 0:55, at least 22 a day | RE and R 41, cut by the feed at Sonceboz, sbb.ch
 Chur - St. Moritz: at most 2:15, at least 12 a day | RhB Albula line, rhb.ch
 St. Moritz - Tirano: at most 2:50, at least 6 a day | RhB Bernina line, rhb.ch
 
@@ -324,6 +335,8 @@ Hamburg-Altona - Westerland (Sylt): at most 3:40, at least 9 a day | RE 6, nah.s
 Köln Hbf - Frankfurt Flughafen Fernbf: at most 1:10, at least 18 a day | ICE, bahn.de
 Frankfurt (Main) Hbf - Stuttgart Hbf: at most 1:45, at least 12 a day | ICE, bahn.de
 Nürnberg Hbf - München Hbf: at most 1:20, at least 30 a day | ICE, bahn.de
+Nürnberg Hbf > Flughafen München: at most 3:00, at least 5 a day | RE22, another number from Regensburg on, bahn.de
+Koblenz Hbf - Luxembourg: at most 2:45, at least 7 a day | RE11, every hour or two, cfl.lu
 Leipzig Hbf - Dresden Hbf: at most 1:25, at least 20 a day | ICE/IC/RE 50, bahn.de
 Freiburg Hbf - Basel SBB: at most 0:55, at least 20 a day | ICE, bahn.de
 Berlin Hbf - Praha hl.n.: at most 4:45, at least 6 a day | EC, cd.cz
@@ -410,6 +423,8 @@ Madrid Atocha - Málaga María Zambrano: at most 3:10, at least 8 a day | AVE, r
 Madrid Chamartín - València Joaquín Sorolla: at most 2:15, at least 10 a day | AVE, renfe.com
 Madrid Chamartín - A Coruña: at most 4:30, at least 3 a day | AVE, renfe.com
 Madrid Chamartín - Bilbao Abando: at most 5:30, at least 2 a day | Alvia, renfe.com
+Madrid Atocha - Cercedilla: at most 1:30, at least 12 a day | C8b, hourly, renfe.com
+Madrid Atocha - El Escorial: at most 1:20, at least 13 a day | C8a, hourly, and C10, renfe.com
 Barcelona Sants - València Nord: at most 3:45, at least 6 a day | Euromed, renfe.com
 Lisboa Oriente - Porto Campanhã: at most 3:05, at least 14 a day | Alfa Pendular/IC, cp.pt
 Lisboa Oriente - Faro: at most 3:40, at least 4 a day | Alfa Pendular/IC, cp.pt
@@ -516,6 +531,7 @@ Tbilisi - Batumi: at most 5:50, at least 2 a day | railway.ge
 
 # Times of the day, in timetables read on 2026-12-24. Most are from Britain, Ireland, Portugal, Finland, the Baltic
 # countries, Greece and Turkey: their times are moved onto Central European Time at the load
+Berlin Hbf > Wien Hbf: leaves 19:55 to 20:35, arrives 7:10 to 7:50 | NJ 457, 20:13-7:29, two hours in Břeclav, DB's board valid from 13 Dec 2026
 London Euston > Edinburgh: leaves 10:20 to 10:55, arrives 16:00 to 16:35, on 5 days a week | 10:38-16:18, Avanti PDF 11-15 Jan 2027
 Edinburgh > London Euston: leaves 12:35 to 13:10, arrives 18:20 to 18:55, on 5 days a week | 12:52-18:39, Avanti PDF 11-15 Jan 2027
 London Euston > Blackpool North: leaves 17:20 to 17:55, arrives 20:20 to 20:55, on 5 days a week | 17:36-20:36, Avanti PDF 11-15 Jan 2027

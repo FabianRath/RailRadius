@@ -15,7 +15,7 @@ public final class GtfsTime {
     /** The clock on which the times of all feeds are compared (#242, {@code FeedClock}). */
     public static final ZoneId REFERENCE_ZONE = ZoneId.of("Europe/Berlin");
     public static final int SECONDS_PER_MINUTE = 60;
-    private static final int SECONDS_PER_HOUR = 3600;
+    public static final int SECONDS_PER_HOUR = 3600;
     public static final int MINUTES_PER_HOUR = 60;
     public static final int MINUTES_PER_DAY = 24 * 60;
     public static final int SECONDS_PER_DAY = MINUTES_PER_DAY * SECONDS_PER_MINUTE;
