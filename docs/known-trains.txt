@@ -134,6 +134,21 @@ Madrid Chamartín = 40.4722 -3.6824
 València Joaquín Sorolla = 39.4580 -0.3818
 A Coruña = 43.3497 -8.4156
 Bilbao Abando = 43.2597 -2.9275
+Soria = 41.7548 -2.4765
+Jaén = 37.7798 -3.7908
+Córdoba = 37.8883 -4.7895
+Zaragoza Delicias = 41.6587 -0.9113
+Teruel = 40.3410 -1.1103
+Xàtiva = 38.9921 -0.5245
+Alcoi = 38.7093 -0.4702
+Antequera Santa Ana = 37.0699 -4.7190
+Algeciras = 36.1268 -5.4511
+Granada = 37.1840 -3.6092
+Almería = 36.8350 -2.4555
+Murcia del Carmen = 37.9748 -1.1315
+Lorca Sutullena = 37.6721 -1.6962
+Reus = 41.1605 1.1001
+Montblanc = 41.3766 1.1655
 València Nord = 39.4667 -0.3773
 Lisboa Oriente = 38.7678 -9.0990
 Porto Campanhã = 41.1488 -8.5849
@@ -411,6 +426,17 @@ Madrid Chamartín - València Joaquín Sorolla: at most 2:15, at least 10 a day 
 Madrid Chamartín - A Coruña: at most 4:30, at least 3 a day | AVE, renfe.com
 Madrid Chamartín - Bilbao Abando: at most 5:30, at least 2 a day | Alvia, renfe.com
 Barcelona Sants - València Nord: at most 3:45, at least 6 a day | Euromed, renfe.com
+# Closed for works, by bus until then: the day is when the line is said to open, else a guess. Once one fails, look whether
+# its trains run again and take the line's hops out of not-rail.txt
+Madrid Chamartín - Soria: at most 3:20, paused until 2027-12-01 | Regional, renfe.com
+Zaragoza Delicias - Teruel: at most 3:00, at least 2 a day, paused until 2027-04-01 | Regional, renfe.com
+Xàtiva - Alcoi: at most 1:50, at least 2 a day, paused until 2027-10-01 | Regional, renfe.com
+Córdoba - Jaén: at most 2:05, at least 2 a day, paused until 2027-12-01 | Media Distancia, renfe.com
+Madrid Chamartín - Jaén: at most 4:30, at least 2 a day, paused until 2027-10-01 | Media Distancia, renfe.com
+Antequera Santa Ana - Algeciras: at most 3:30, at least 2 a day, paused until 2027-12-01 | Media Distancia, renfe.com
+Granada - Almería: at most 3:10, at least 2 a day, paused until 2027-10-01 | Media Distancia, renfe.com
+Reus - Montblanc: at most 0:50, at least 2 a day, paused until 2027-04-01 | R14, rodalies.gencat.cat
+Murcia del Carmen - Lorca Sutullena: at most 1:10, at least 8 a day, paused until 2027-12-01 | C2, renfe.com
 Lisboa Oriente - Porto Campanhã: at most 3:05, at least 14 a day | Alfa Pendular/IC, cp.pt
 Lisboa Oriente - Faro: at most 3:40, at least 4 a day | Alfa Pendular/IC, cp.pt
 
@@ -536,7 +562,7 @@ Dublin Heuston > Westport: leaves 12:30 to 13:00, arrives 15:40 to 16:15, on 5 d
 Westport > Dublin Heuston: leaves 12:55 to 13:25, arrives 16:10 to 16:45, on 5 days a week | 13:10-16:27, Irish Rail PDF 10, Dec 2026
 Dublin Connolly > Belfast Grand Central: leaves 20:30 to 21:05, arrives 22:40 to 23:20 | last, 20:50-22:58, Irish Rail PDF 09, Dec 2026
 Belfast Grand Central > Dublin Connolly: leaves 20:45 to 21:15, arrives 22:55 to 23:30, on 5 days a week | last, 21:00-23:13, Irish Rail PDF 09, Dec 2026
-Porto Campanhã > Vigo-Guixar: leaves 7:55 to 8:25, arrives 11:25 to 12:00 | 08:10-11:44 Spanish time, CP PDF Lisboa-Norte, Dec 2026
+Porto Campanhã > Vigo-Guixar: leaves 7:55 to 8:25, arrives 11:25 to 12:00, paused until 2027-04-08 | 08:10-11:44 Spanish time, by bus from Valença until 7 April 2027, CP PDF Lisboa-Norte, Dec 2026
 Lisboa Oriente > Faro: leaves 9:45 to 10:20, arrives 13:10 to 13:50 | IC 570, 10:02-13:31, CP PDF Sul, Dec 2026
 Porto Campanhã > Faro: leaves 5:15 to 5:50, arrives 11:10 to 11:45 | AP 180, 05:31-11:27, CP PDF Sul, Dec 2026
 Faro > Porto Campanhã: leaves 6:45 to 7:15, arrives 12:40 to 13:20 | AP 182, 07:00-12:59, CP PDF Sul, Dec 2026
