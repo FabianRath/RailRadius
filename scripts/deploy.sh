@@ -14,7 +14,9 @@
 #                                another. It is about 11 GB: after a break, the same command goes on where it stopped
 #   scripts/deploy.sh store      backend/data/gtfs-store.bin and its build info. Only with a jar that reads another
 #                                format: the server builds a newer store every week (docs/HOSTING.md, Data refresh).
-#                                It brings no timetable updates (#486): those come with the next refresh
+#                                It brings no timetable updates (#486): those come with the next refresh. A
+#                                moved-stations.tsv beside the store goes along, so that links to stations whose ID
+#                                has changed still work (docs/HOSTING.md, Releasing)
 #   scripts/deploy.sh all        all four; several can be named, e.g. jar frontend
 #   scripts/deploy.sh status     deploys nothing: compares each data file here with the server's (checksum, build
 #                                info), as the code's version says nothing about the data the server runs on, and
@@ -37,6 +39,8 @@ served=/opt/railradius/data
 data=${RAILRADIUS_DATA_DIR:-backend/data}
 map_files="rail-tracks.bin rail-tiles.pmtiles untimed-lines.json station-names.json water-mask.bin graph-layout.tsv.gz"
 data_files="gtfs-store.bin $map_files"
+# Old station IDs and the station each stands for in this store, where one was made
+moved_stations=moved-stations.tsv
 # Far larger than the others, so it goes up on its own, only when it differs, and in a way that can be resumed
 base_tiles=base-tiles.pmtiles
 # What provision.sh installs from the repo as it is and every user can read, as <file here>:<file on the server>
@@ -88,16 +92,17 @@ data_status() {
     for pair in $installed; do files+=("${pair#*:}"); done
     [[ ! -f "$data/$base_tiles" ]] || base_tiles_sum > /dev/null
     # shellcheck disable=SC2086
-    here=$(bash -c "$describe" _ "$data" $data_files $base_tiles)
+    here=$(bash -c "$describe" _ "$data" $data_files $moved_stations $base_tiles)
     # One connection, as the firewall limits how many it takes in a row; one string, which Git Bash leaves alone where
     # it would turn a lone /opt/... argument into a Windows path
     # shellcheck disable=SC2086
-    there=$(ssh "$host" "bash -s -- $served $data_files $base_tiles ${files[*]}" <<< "$describe") \
+    there=$(ssh "$host" "bash -s -- $served $data_files $moved_stations $base_tiles ${files[*]}" <<< "$describe") \
         || die "could not read the files on $host"
     while IFS=$'\t' read -r name sum info; do
         IFS=$'\t' read -r _ server_sum server_info < <(grep -F "$name"$'\t' <<< "$there")
-        # Before the first upload of the base map, and on a computer without it, there is none on either side
-        if [[ $sum == "$server_sum" && ($sum != missing || $name == "$base_tiles") ]]; then
+        # Before the first upload of the base map, and on a computer without it, there is none on either side; nor a
+        # table of moved stations before the first one was made
+        if [[ $sum == "$server_sum" && ($sum != missing || " $base_tiles $moved_stations " == *" $name "*) ]]; then
             say "$name: same"
             continue
         fi
@@ -133,6 +138,10 @@ for what in "$@"; do
         *) die "unknown: $what (jar, frontend, data, store or all)" ;;
     esac
 done
+if [[ " $files " == *" gtfs-store.bin "* ]]; then
+    if [[ -f "$data/$moved_stations" ]]; then files+=" $moved_stations"
+    else say "no $data/$moved_stations: links to stations whose ID the new store has changed won't work"; fi
+fi
 
 # Everything a build reads; also untracked files, which would be built in
 code_clean() {
