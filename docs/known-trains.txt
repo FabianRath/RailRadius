@@ -691,6 +691,7 @@ Bahn-2000-Strecke: not a station
 Helsinki Kivihaka: not a station
 Kytömaa: not a station
 Emmerich(Gr): not a station
+Zakupy: not a station | the German feed's copy of Zákupy, cd.cz line 086
 Lagan Junction: not a station
 
 Helsinki: 90 to 200 direct stations | VR serves about 200 stations in all, vr.fi

@@ -25,6 +25,14 @@ germany;agency;Regionalbuslinien
 # Weimar's town buses: 8 of the 263 trips of line 5 have type 100, the rest and every other line type 3
 germany;agency;Stadtwirtschaft Weimar GmbH (SWG)
 
+## Czech trains in the German feed
+# The agency "CD" (routes "CD 076" and so on, numbers of the feed's own such as 1500004): trains in Czechia and over its
+# borders, without their name and older than in the Czech feed, which has every one of them that runs. The feed of 19
+# December 2026 also runs summer weekend trains and trains of a single day (Mladá Boleslav - Mšeno 16:37, Liberec -
+# Křižany 11:38) every day in winter. Checked against Správa železnic's timetables of 2027 (cd.cz, lines 040, 044, 076,
+# 081, 083 and 086) and the Czech feed's calendar
+germany;agency;CD
+
 ## Coaches that SNCF files under its train routes
 # SNCF's coach stops are StopPoints "OCECar TER-<UIC>" and, for Intercités and TGV, "OCECar à réservation-<UIC>"
 # (train ones "OCETrain TER-"); 2,298 trips of rail routes in the feed of 2026-12-23 call only at coach stops, none
