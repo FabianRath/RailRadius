@@ -1,0 +1,11 @@
+route_id,service_id,trip_id,trip_short_name,trip_headsign
+E,ALL,BT1,10,Copy Brussels
+E,SA,BT2,20,Copy Ostend
+E,ALL,BT3,30,Copy Brussels
+E,ALL,BT4,40,Copy Brussels
+E,ALL,BT5,40407,Copy Brussels
+E,ALL,BT6,60,Copy Brussels
+E,ALL,BT7,70,Copy Brussels
+E,ALL,BT8,80,Copy Ostend
+E,ALL,BT9,90,Copy Ostend
+E,ALL,BT10,110,Copy Liege

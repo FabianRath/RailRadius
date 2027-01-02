@@ -28,7 +28,8 @@ import java.util.stream.IntStream;
  * half of all trips, each searched separately. Under the whole-journey day check (B33) this is exact: a date has the
  * train if any of the trips runs then. The merged trip keeps the ID of the first trip, or of the first whose number
  * names a train ({@link TrainNumberFeeds}), so its connections, train number and operator stand for the train; of trips
- * of one feed, of the one with most days left, as some feeds number a train anew every few weeks. The other trips' IDs
+ * of one feed, of the one with most days left, as some feeds number a train anew every few weeks; of two feeds', of the
+ * one at home at more of the stations ({@link FeedClaims}). The other trips' IDs
  * are dropped: nothing reads them. Trains of two numbers are merged only after the parts of cut trains
  * are joined ({@link ThroughTrains}). A theoretical trip (#280) is never merged with one of the live network, whose
  * days the live mode must keep apart, nor are trips of two {@link ClockPhase}s, which are trains an hour apart.
@@ -60,10 +61,10 @@ record MergedTrips(List<Trip> trips, int[] stationIndexes, List<String> stationI
         }
 
         /** Merges two trips alike under the one the class comment says stands for both. */
-        private Trip mergedWith(Trip same, int todayEpochDay) {
-            boolean sameFeed = source().equals(same.source());
-            return sameFeed && same.ownDaysLeft(todayEpochDay) > ownDaysLeft(todayEpochDay)
-                    ? same.withMember(this) : withMember(same);
+        private Trip mergedWith(Trip same, int todayEpochDay, FeedClaims claims) {
+            boolean sameStands = source().equals(same.source())
+                    ? same.ownDaysLeft(todayEpochDay) > ownDaysLeft(todayEpochDay) : claims.isBetterKnown(same, this);
+            return sameStands ? same.withMember(this) : withMember(same);
         }
 
         private int ownDaysLeft(int todayEpochDay) {
@@ -155,6 +156,7 @@ record MergedTrips(List<Trip> trips, int[] stationIndexes, List<String> stationI
     static MergedTrips of(RailNetwork network, int todayEpochDay) {
         FeedTripOrder order = new FeedTripOrder(network);
         TripGroups groups = TripGroups.ofAlike(order.size(), order::columns, order::index);
+        FeedClaims claims = new FeedClaims(network);
         // Place of a trip that passengers stay seated from or to -> the merged trip it is part of
         Map<Integer, Trip> mergedOfSeated = new ConcurrentHashMap<>();
         List<SeatedPlaces> seatedPairs = seatedPairs(network, order);
@@ -170,12 +172,12 @@ record MergedTrips(List<Trip> trips, int[] stationIndexes, List<String> stationI
                         if (seated.get(groups.firstTrip(group))) mergedOfSeated.put(groups.firstTrip(group), trip);
                         merged.accept(trip);
                     } else {
-                        merge(groups.trips(group).toArray(), order, todayEpochDay, seated, mergedOfSeated)
+                        merge(groups.trips(group).toArray(), order, todayEpochDay, claims, seated, mergedOfSeated)
                                 .forEach(merged);
                     }
                 }).toList();
         List<Trip> joined = ThroughTrains.joined(trips, seatPairs(trips, seatedPairs, order, mergedOfSeated), network);
-        return usable(joined, network, todayEpochDay);
+        return usable(joined, network, todayEpochDay, claims);
     }
 
     private static Trip trip(FeedTripOrder order, int place) {
@@ -184,11 +186,11 @@ record MergedTrips(List<Trip> trips, int[] stationIndexes, List<String> stationI
 
     /** Merges the trips alike at these places, those of one train number under each other. */
     private static Collection<Trip> merge(int[] places, FeedTripOrder order, int todayEpochDay,
-                                          BitSet seated, Map<Integer, Trip> mergedOfSeated) {
+                                          FeedClaims claims, BitSet seated, Map<Integer, Trip> mergedOfSeated) {
         Map<String, Trip> byNumber = new LinkedHashMap<>();
         Map<Integer, String> numberOfSeated = new HashMap<>();
         for (int place : places) {
-            String number = addByNumber(trip(order, place), byNumber, todayEpochDay);
+            String number = addByNumber(trip(order, place), byNumber, todayEpochDay, claims);
             if (seated.get(place)) numberOfSeated.put(place, number);
         }
         numberOfSeated.forEach((place, number) ->
@@ -233,8 +235,9 @@ record MergedTrips(List<Trip> trips, int[] stationIndexes, List<String> stationI
      * Two trains coupled up to a junction stay two until the parts of cut trains are joined, as each runs on to its
      * own end. A trip whose number names no train goes with the first train there is.
      */
-    private static String addByNumber(Trip trip, Map<String, Trip> byNumber, int todayEpochDay) {
-        BinaryOperator<Trip> standingForBoth = (known, same) -> known.mergedWith(same, todayEpochDay);
+    private static String addByNumber(Trip trip, Map<String, Trip> byNumber, int todayEpochDay,
+                                      FeedClaims claims) {
+        BinaryOperator<Trip> standingForBoth = (known, same) -> known.mergedWith(same, todayEpochDay, claims);
         String number = ThroughTrainLinks.joiningNumber(trip);
         if (number == null) {
             // No number of its own: it goes with the first train there is, or waits for one
@@ -250,10 +253,12 @@ record MergedTrips(List<Trip> trips, int[] stationIndexes, List<String> stationI
 
     /**
      * The trips as passengers can ride them ({@link PassengerStops}), merged once more: a train one feed cuts can be
-     * whole in another, and trips can differ only in places closed to passengers. Of two alike, one that is the same
+     * whole in another, and trips can differ only in places closed to passengers. Before that, two feeds' copies of a
+     * train that differ are made one ({@link TrainCopies}). Of two alike, one that is the same
      * train from end to end stands for both: feeds keep passengers of two coupled trains seated in the one going on.
      */
-    private static MergedTrips usable(List<Trip> trips, RailNetwork network, int todayEpochDay) {
+    private static MergedTrips usable(List<Trip> trips, RailNetwork network, int todayEpochDay,
+                                      FeedClaims claims) {
         List<UsableTrips> parts = IntStream.range(0, Math.ceilDiv(trips.size(), USABLE_CHUNK_TRIPS)).parallel()
                 .mapToObj(chunk -> usablePart(trips.subList(chunk * USABLE_CHUNK_TRIPS,
                         Math.min((chunk + 1) * USABLE_CHUNK_TRIPS, trips.size())), network)).toList();
@@ -268,11 +273,11 @@ record MergedTrips(List<Trip> trips, int[] stationIndexes, List<String> stationI
                     leftOut.getFirst());
         }
         network.setLeftOutTrips(leftOut);
-        List<Trip> usable = parts.stream().flatMap(part -> part.trips().stream()).toList();
+        List<Trip> usable = TrainCopies.merged(parts.stream().flatMap(part -> part.trips().stream()).toList(), claims);
         TripGroups groups = TripGroups.ofAlike(usable.size(), i -> usable.get(i).columns(),
                 i -> usable.get(i).index());
         List<Trip> merged = IntStream.range(0, groups.size()).parallel().mapToObj(group -> groups.trips(group)
-                .mapToObj(usable::get).reduce((first, same) -> mergedUsable(first, same, todayEpochDay))
+                .mapToObj(usable::get).reduce((first, same) -> mergedUsable(first, same, todayEpochDay, claims))
                 .orElseThrow()).toList();
         return numbered(RingLaps.continued(merged, network), network);
     }
@@ -300,9 +305,9 @@ record MergedTrips(List<Trip> trips, int[] stationIndexes, List<String> stationI
         return new UsableTrips(kept, leftOut, closedStops, uselessTrips);
     }
 
-    private static Trip mergedUsable(Trip first, Trip same, int todayEpochDay) {
+    private static Trip mergedUsable(Trip first, Trip same, int todayEpochDay, FeedClaims claims) {
         boolean firstIsOne = first.columns().isOneTrain(first.index());
-        if (firstIsOne == same.columns().isOneTrain(same.index())) return first.mergedWith(same, todayEpochDay);
+        if (firstIsOne == same.columns().isOneTrain(same.index())) return first.mergedWith(same, todayEpochDay, claims);
         return firstIsOne ? first.withMember(same) : same.withMember(first);
     }
 
