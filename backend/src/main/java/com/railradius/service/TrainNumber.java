@@ -34,6 +34,11 @@ final class TrainNumber {
         // SNCF has the number as the headsign
         Matcher headsign = NUMBER_ONLY.matcher(info.headsign() == null ? "" : info.headsign());
         if (headsign.matches()) return Optional.of(headsign.group(1));
+        return ofRoute(routeName);
+    }
+
+    /** The number in a route's name, a train's where the feed names its routes after trains. */
+    static Optional<String> ofRoute(String routeName) {
         Matcher route = ROUTE_OF_ONE_TRAIN.matcher(routeName == null ? "" : routeName);
         return route.matches() ? Optional.of(route.group(1)) : Optional.empty();
     }

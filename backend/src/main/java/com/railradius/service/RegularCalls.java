@@ -118,7 +118,7 @@ final class RegularCalls {
 
     private static Optional<Train> train(MergedTrips.Trip trip) {
         TripInfo info = trip.info();
-        return Optional.ofNullable(info.trainNumber())
+        return Optional.ofNullable(info.trainNumber()).or(() -> TrainNumber.ofRoute(trip.routeName()))
                 .map(number -> new Train(trip.source(), info.operator(), number));
     }
 }

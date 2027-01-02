@@ -100,7 +100,7 @@ final class FeedReader {
         Map<String, Set<String>> translatedNames = GtfsStopLoader.translatedNames(
                 stops.translations(), stops.byId(), rawToCanonical, stations);
         RareTrainFilter.dropRareTrains(
-                stopTimes.firstDepartures(), trips.byId(), calendar, rawToCanonical, minRunningDays);
+                stopTimes.firstDepartures(), trips.byId(), trips.routes(), calendar, rawToCanonical, minRunningDays);
         List<SeatTransfers.Pair> seatTransfers = Stream.concat(
                 SeatTransfers.load(zipFile, source, trips.byId().keySet()).stream(),
                 rules.throughPlaces().pairs(new ThroughPlaces.Feed(source, stopTimes, trips.byId(), trips.routes(),

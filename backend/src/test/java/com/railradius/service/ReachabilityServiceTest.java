@@ -438,6 +438,19 @@ class ReachabilityServiceTest {
         assertThat(find(query(graph, "eta:H1", 0, 0, 180), "eta:H4")).isPresent();
     }
 
+    // #400: the same without numbers of the trips, each on a route named after the train, as in Hungary's feed, which
+    // on some days has a part of the train as a trip of its own, here HT8 from H2
+    @Test
+    void aRegularTrainNumberedByItsRouteIsKeptOnTheFewDaysItsTimesAreAltered(@TempDir Path dir) throws Exception {
+        TransitGraph graph = GtfsTestFixtures.loadEdited(dir, "eta", file -> file
+                .replace("HR,ER,NJ,Eta Night,2",
+                        "HR,ER,NJ,Eta Night,2\nHR2,ER,IC 479 ETA,,2\nHR5,ER,IC 479 ETA,,2")
+                .replace("HR,FEW,HT2,479", "HR2,FEW,HT2,").replace("HR,RARE,HT5,499", "HR5,SPLITA,HT5,")
+                .replace("HR,RARE,HT8,", "HR2,FEW,HT8,").replace("HT8,14:00:00,14:00:00,H1", "HT8,14:00:00,14:00:00,H2"));
+
+        assertThat(find(query(graph, "eta:H1", 0, 0, 180), "eta:H4")).isPresent();
+    }
+
     // HT5 on 4 days on which the daily HT1 of its number runs too: no altered train, but one more
     @Test
     void aRareTrainBesideTheRegularOneOfItsNumberIsDropped(@TempDir Path dir) throws Exception {

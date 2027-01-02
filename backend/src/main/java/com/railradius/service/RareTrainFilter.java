@@ -1,5 +1,6 @@
 package com.railradius.service;
 
+import com.railradius.service.RailTripReader.RailRoute;
 import com.railradius.service.RailTripReader.RailTrip;
 import com.railradius.util.GtfsTime;
 import lombok.extern.slf4j.Slf4j;
@@ -29,15 +30,21 @@ final class RareTrainFilter {
 
     /**
      * Feeds publish one train as several trips with different days, so the days are counted per train: the trips of
-     * one operator and train number that leave the same first stop within 10 minutes of each other. Where the feed has no number (B32),
-     * of one route; with one the route says nothing, as Switzerland gives each timetable of a train a route of its own.
+     * one operator and train number that leave the same first stop within 10 minutes of each other. Where the trip has
+     * no number (B32), of one route; with one the route is null, as it says nothing: Switzerland gives each timetable
+     * of a train a route of its own.
      * The departure keeps a rare timing variant of a regular train apart from it (B33).
      */
     private record Departure(Place place, int departureSeconds) {}
 
-    private record Place(String line, String number, String firstStopId) {}
+    private record Place(Number train, String routeId, String firstStopId) {
 
-    /** An operator's train number, which most feeds give one train a day, others a line. */
+        private Place onAnyRoute() {
+            return new Place(train, null, firstStopId);
+        }
+    }
+
+    /** An operator's train number, which most feeds give one train a day, others a line; null where there is none. */
     private record Number(String operator, String number) {}
 
     /** Where and when a trip leaves; the stop is a raw ID. */
@@ -62,36 +69,40 @@ final class RareTrainFilter {
      * calendar. A first stop is canonical where known, so trips leaving from different platforms of one station match.
      * <p>
      * A train whose number never runs twice on one day is one train at whatever times: works and holidays move a
-     * regular train by minutes or shorten it for a few days, and it still runs on them (#400).
+     * regular train by minutes or shorten it for a few days, and it still runs on them (#400). So is one whose number
+     * never leaves its first stop twice on one day: Hungary's feed cuts some of its InterCity trains in parts.
      */
     static void dropRareTrains(Map<String, FirstDeparture> firstDepartures, Map<String, RailTrip> trips,
-                               Map<String, ServiceDays> servicesByRawId, Map<String, String> rawToCanonicalStop,
-                               int minRunningDays) {
+                               Map<String, RailRoute> routes, Map<String, ServiceDays> servicesByRawId,
+                               Map<String, String> rawToCanonicalStop, int minRunningDays) {
         Map<String, Departure> departureByTripId = new HashMap<>();
         Map<Place, NavigableMap<Integer, ServiceDays>> daysByDeparture = new HashMap<>();
         Map<Number, TrainDays> daysByNumber = new HashMap<>();
+        Map<Place, TrainDays> daysByStart = new HashMap<>();
         trips.forEach((tripId, trip) -> {
             FirstDeparture first = firstDepartures.get(tripId);
             if (first == null) return;
-            String number = numberOf(trip);
-            Place place = new Place(number != null ? trip.info().operator() : trip.routeId(), number,
+            String ownNumber = numberOf(trip);
+            Number train = new Number(trip.info().operator(), ownNumber != null ? ownNumber
+                    : TrainNumber.ofRoute(routes.get(trip.routeId()).name()).orElse(null));
+            Place place = new Place(train, ownNumber != null ? null : trip.routeId(),
                     rawToCanonicalStop.getOrDefault(first.stopId(), first.stopId()));
             departureByTripId.put(tripId, new Departure(place, first.departureSeconds()));
             ServiceDays known = trip.serviceId() != null ? servicesByRawId.get(trip.serviceId()) : null;
             ServiceDays days = known != null ? known : ServiceDays.EVERY_DAY;
             daysByDeparture.computeIfAbsent(place, key -> new TreeMap<>())
                     .merge(first.departureSeconds(), days, ServiceDays::union);
-            if (number != null) {
-                daysByNumber.merge(new Number(place.line(), number), TrainDays.of(days), TrainDays::and);
-            }
+            if (train.number() == null) return;
+            daysByNumber.merge(train, TrainDays.of(days), TrainDays::and);
+            daysByStart.merge(place.onAnyRoute(), TrainDays.of(days), TrainDays::and);
         });
         Set<Departure> rareTrains = departureByTripId.values().stream().distinct()
                 .filter(departure -> !runsOftenEnough(
                         daysAround(daysByDeparture.get(departure.place()), departure.departureSeconds()),
                         minRunningDays))
-                .filter(departure -> departure.place().number() == null || !daysByNumber
-                        .get(new Number(departure.place().line(), departure.place().number()))
-                        .isRegularTrain(minRunningDays))
+                .filter(departure -> departure.place().train().number() == null
+                        || !daysByNumber.get(departure.place().train()).isRegularTrain(minRunningDays)
+                        && !daysByStart.get(departure.place().onAnyRoute()).isRegularTrain(minRunningDays))
                 .collect(Collectors.toSet());
         if (rareTrains.isEmpty()) return;
         int tripCount = trips.size();
@@ -106,7 +117,7 @@ final class RareTrainFilter {
                 departureSeconds + SAME_TRAIN_SECONDS, true).values().stream().reduce(ServiceDays::union).orElseThrow();
     }
 
-    /** The feed's own number; SNCF's stands in the headsign, so only the shown one has it. */
+    /** The trip's own number; SNCF's stands in the headsign, so only the shown one has it. */
     private static String numberOf(RailTrip trip) {
         return trip.feedNumber() != null ? trip.feedNumber() : trip.info().trainNumber();
     }
